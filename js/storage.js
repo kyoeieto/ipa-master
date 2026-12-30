@@ -2,6 +2,13 @@
 window.IPAStorage = (() => {
   const KEY = 'ipa_master_state_v1';
 
+  const defaultStudyTime = () => ({
+    totalSec: 0,
+    dailySec: {}, // { 'YYYY-MM-DD': seconds }
+    bySection: { cards: 0, qa: 0, qb: 0, mock: 0 },
+    byDomain: {}  // { domainId: seconds }
+  });
+
   const defaultState = () => ({
     activeCourse: 'sg',
     streak: { count: 0, lastDate: null },
@@ -11,7 +18,10 @@ window.IPAStorage = (() => {
       sg: {
         terms: {},     // { termId: { status: 'again'|'fuzzy'|'mastered', count, lastAt } }
         questions: {}, // { qId: { attempts, correct, lastCorrect, wrongFlag, lastAt } }
-        mocks: []      // [ { date, mode, total, correct, score1000, rate, domainStats, passed } ]
+        mocks: [],     // [ { date, mode, total, correct, score1000, rate, domainStats, passed } ]
+        studyTime: defaultStudyTime(),
+        lookupHistory: [], // [ { key, termId, term, query, count, lastAt } ]
+        highlights: {}     // { itemId: [ { text, color } ] }
       }
     }
   });
@@ -45,9 +55,138 @@ window.IPAStorage = (() => {
 
   function ensureCourse(state, courseId) {
     if (!state.courses[courseId]) {
-      state.courses[courseId] = { terms: {}, questions: {}, mocks: [] };
+      state.courses[courseId] = { terms: {}, questions: {}, mocks: [], studyTime: defaultStudyTime() };
+    }
+    if (!state.courses[courseId].studyTime) {
+      state.courses[courseId].studyTime = defaultStudyTime();
+    }
+    if (!state.courses[courseId].studyTime.bySection) {
+      state.courses[courseId].studyTime.bySection = { cards: 0, qa: 0, qb: 0, mock: 0 };
+    }
+    if (!state.courses[courseId].studyTime.byDomain) {
+      state.courses[courseId].studyTime.byDomain = {};
+    }
+    if (!state.courses[courseId].studyTime.dailySec) {
+      state.courses[courseId].studyTime.dailySec = {};
+    }
+    if (!Array.isArray(state.courses[courseId].lookupHistory)) {
+      state.courses[courseId].lookupHistory = [];
+    }
+    if (!state.courses[courseId].highlights || typeof state.courses[courseId].highlights !== 'object') {
+      state.courses[courseId].highlights = {};
     }
     return state.courses[courseId];
+  }
+
+  function addHighlight(courseId, itemId, text, color = 'yellow') {
+    const clean = String(text || '').trim();
+    if (!itemId || clean.length < 1 || clean.length > 160) return [];
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    const list = c.highlights[itemId] || [];
+    const existing = list.find((h) => h.text === clean);
+    if (existing) {
+      existing.color = color;
+    } else {
+      list.push({ text: clean, color });
+    }
+    c.highlights[itemId] = list;
+    save(state);
+    return list;
+  }
+
+  function removeHighlight(courseId, itemId, text) {
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    if (!c.highlights[itemId]) return [];
+    c.highlights[itemId] = c.highlights[itemId].filter((h) => h.text !== text);
+    if (c.highlights[itemId].length === 0) delete c.highlights[itemId];
+    save(state);
+    return c.highlights[itemId] || [];
+  }
+
+  function getHighlights(courseId, itemId) {
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    return c.highlights[itemId] || [];
+  }
+
+  function recordLookup(courseId, { termId = null, term = '', query = '' }) {
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    const key = termId ? `term:${termId}` : `q:${query.trim().toLowerCase()}`;
+    if (!key || key === 'q:') return c.lookupHistory;
+    const idx = c.lookupHistory.findIndex((x) => x.key === key);
+    let count = 1;
+    if (idx >= 0) {
+      count = (c.lookupHistory[idx].count || 1) + 1;
+      c.lookupHistory.splice(idx, 1);
+    }
+    c.lookupHistory.unshift({
+      key,
+      termId,
+      term: term || query.trim(),
+      query: query.trim(),
+      count,
+      lastAt: Date.now()
+    });
+    if (c.lookupHistory.length > 60) {
+      c.lookupHistory = c.lookupHistory.slice(0, 60);
+    }
+    save(state);
+    return c.lookupHistory;
+  }
+
+  function getLookupHistory(courseId) {
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    return c.lookupHistory;
+  }
+
+  function removeLookup(courseId, key) {
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    c.lookupHistory = c.lookupHistory.filter((x) => x.key !== key);
+    save(state);
+    return c.lookupHistory;
+  }
+
+  function clearLookupHistory(courseId) {
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    c.lookupHistory = [];
+    save(state);
+    return [];
+  }
+
+  function addStudySeconds(courseId, section, domainId, sec) {
+    if (!sec || sec <= 0) return;
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    const st = c.studyTime;
+    const today = todayStr();
+    st.totalSec = (st.totalSec || 0) + sec;
+    st.dailySec[today] = (st.dailySec[today] || 0) + sec;
+    if (section && st.bySection[section] !== undefined) {
+      st.bySection[section] += sec;
+    }
+    if (domainId) {
+      st.byDomain[domainId] = (st.byDomain[domainId] || 0) + sec;
+    }
+    save(state);
+    return st;
+  }
+
+  function getStudyTime(courseId) {
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    const st = c.studyTime;
+    return {
+      todaySec: st.dailySec[todayStr()] || 0,
+      totalSec: st.totalSec || 0,
+      bySection: { ...st.bySection },
+      byDomain: { ...st.byDomain }
+    };
   }
 
   function touchActivity(state, amount = 1) {
@@ -241,6 +380,12 @@ window.IPAStorage = (() => {
       todayCount: state.dailyLog[todayStr()] || 0,
       dailyGoal: state.dailyGoal,
       streak: state.streak.count,
+      studyTime: {
+        todaySec: c.studyTime.dailySec[todayStr()] || 0,
+        totalSec: c.studyTime.totalSec || 0,
+        bySection: { ...c.studyTime.bySection },
+        byDomain: { ...c.studyTime.byDomain }
+      },
       termsTotal: termsList.length,
       termsMastered,
       termsFuzzy,
@@ -283,6 +428,15 @@ window.IPAStorage = (() => {
     recordAnswer,
     toggleWeak,
     recordMock,
+    addStudySeconds,
+    getStudyTime,
+    recordLookup,
+    getLookupHistory,
+    removeLookup,
+    clearLookupHistory,
+    addHighlight,
+    removeHighlight,
+    getHighlights,
     setActiveCourse,
     computeAnalytics,
     exportJSON,

@@ -220,5 +220,14 @@ window.SG_QA_REL = [
     ],
     answer: 1,
     explain: '会社の許可・規程・MDM管理のもとで私物端末を業務利用するのが BYOD（Bring Your Own Device）です。会社の許可なく勝手に使うのがシャドーITです。'
+  },
+
+  // === ChatGPT監査による補強問題（rel-tech） ===
+  {
+    id: 'qa101', domain: 'rel-tech',
+    q: '社内LANに接続したPCにIPアドレスやデフォルトゲートウェイが自動設定される。この設定を配布するプロトコルはどれか。',
+    choices: ['DNS', 'DHCP', 'SMTP', 'NTP'],
+    answer: 1,
+    explain: 'DHCPはIP設定を自動配布する。DNSは名前解決、SMTPは電子メールの転送、NTPは時刻同期に使う。'
   }
 ];

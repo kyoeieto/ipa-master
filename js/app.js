@@ -2,7 +2,12 @@
 (() => {
   const COURSE_DATA = {
     sg: {
-      terms: window.SG_TERMS || [],
+      terms: [
+        ...(window.SG_TERMS || []),
+        ...(window.SG_TERMS_INDEX1 || []),
+        ...(window.SG_TERMS_INDEX2 || [])
+      ],
+      termsDeep: window.SG_TERMS_DEEP || {},
       qa: [
         ...(window.SG_QA_SEC1 || []),
         ...(window.SG_QA_SEC2 || []),
@@ -27,8 +32,58 @@
     qbSession: null,
     // 模試状態
     mockSession: null,
-    mockTimerId: null
+    mockTimerId: null,
+    // 学習時間計測（操作なし90秒で自動一時停止）
+    lastInteractionAt: Date.now(),
+    // 用語検索モーダル状態
+    lookupOpen: false,
+    lookupQuery: '',
+    lookupSelectedTermId: null,
+    // 蛍光ペン選択状態
+    pendingHighlight: null // { itemId, text }
   };
+
+  function formatDuration(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    if (s < 60) return `${s}秒`;
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    if (h > 0) return `${h}時間${m}分`;
+    return `${m}分`;
+  }
+
+  function getActiveStudyContext() {
+    if (getCourseMeta().status !== 'active') return null;
+    if (document.hidden) return null;
+    if (Date.now() - ui.lastInteractionAt > 90000) return null;
+
+    if (ui.view === 'cards') {
+      const card = ui.cardDeck[ui.cardIndex];
+      return { section: 'cards', domain: card ? card.domain : null };
+    }
+    if (ui.view === 'qa' && ui.qaSession && !ui.qaSession.finished) {
+      const q = ui.qaSession.items[ui.qaSession.index];
+      return { section: 'qa', domain: q ? q.domain : null };
+    }
+    if (ui.view === 'qb' && ui.qbSession && !ui.qbSession.finished) {
+      const q = ui.qbSession.items[ui.qbSession.index];
+      return { section: 'qb', domain: q ? q.domain : 'subject-b' };
+    }
+    if (ui.view === 'mock' && ui.mockSession && !ui.mockSession.finished) {
+      const q = ui.mockSession.items[ui.mockSession.index];
+      return { section: 'mock', domain: q ? q.domain : null };
+    }
+    return null;
+  }
+
+  function updateStudyLiveBadge() {
+    const st = window.IPAStorage.getStudyTime(ui.course);
+    const textEl = document.getElementById('studyLiveText');
+    const dotEl = document.getElementById('studyLiveDot');
+    const ctx = getActiveStudyContext();
+    if (textEl) textEl.textContent = `今日 ${formatDuration(st.todaySec)}`;
+    if (dotEl) dotEl.classList.toggle('active', !!ctx);
+  }
 
   const CHOICE_LABELS = ['ア', 'イ', 'ウ', 'エ'];
 
@@ -39,6 +94,86 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  function escRegex(s) {
+    return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  // 保存済みハイライトを安全に <mark> タグとして適用
+  function renderWithHighlights(rawText, itemId) {
+    let html = esc(rawText);
+    const list = window.IPAStorage.getHighlights(ui.course, itemId);
+    if (!list || list.length === 0) return html;
+
+    // 長い文字列を先にプレースホルダ置換して入れ子衝突を防ぐ
+    const sorted = [...list].sort((a, b) => b.text.length - a.text.length);
+    const tokens = [];
+    sorted.forEach((h) => {
+      const target = esc(h.text);
+      if (!target) return;
+      const re = new RegExp(escRegex(target), 'g');
+      html = html.replace(re, (m) => {
+        const idx = tokens.length;
+        const color = ['yellow', 'pink', 'blue'].includes(h.color) ? h.color : 'yellow';
+        tokens.push(`<mark class="user-hl hl-${color}" data-hl-item="${esc(itemId)}" data-hl-text="${esc(h.text)}" title="タップでハイライト解除">${m}</mark>`);
+        return `\u0000HL${idx}\u0000`;
+      });
+    });
+    tokens.forEach((tag, idx) => {
+      html = html.split(`\u0000HL${idx}\u0000`).join(tag);
+    });
+    return html;
+  }
+
+  function renderHighlightManager(itemId) {
+    const list = window.IPAStorage.getHighlights(ui.course, itemId);
+    if (!list || list.length === 0) return '';
+    return `
+      <div class="hl-manage-bar">
+        <span class="muted" style="font-size:0.74rem;">🖍 消す:</span>
+        ${list.map((h) => {
+          const color = ['yellow', 'pink', 'blue'].includes(h.color) ? h.color : 'yellow';
+          const shortTxt = h.text.length > 14 ? h.text.slice(0, 14) + '…' : h.text;
+          return `<button type="button" class="hl-chip hl-${color}" data-remove-hl-item="${esc(itemId)}" data-remove-hl-text="${esc(h.text)}">${esc(shortTxt)} ✕</button>`;
+        }).join('')}
+        ${list.length >= 2 ? `<button type="button" class="hl-clear-all-btn" data-clear-hl-item="${esc(itemId)}">すべて消す</button>` : ''}
+      </div>
+    `;
+  }
+
+  function hideHlToolbar() {
+    ui.pendingHighlight = null;
+    const tb = document.getElementById('hlToolbar');
+    if (tb) {
+      tb.classList.remove('show');
+      tb.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  function handleSelectionChange() {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) {
+      hideHlToolbar();
+      return;
+    }
+    const text = sel.toString().trim();
+    if (!text || text.length > 160 || text.includes('\n')) {
+      hideHlToolbar();
+      return;
+    }
+    const anchorEl = sel.anchorNode?.nodeType === 1 ? sel.anchorNode : sel.anchorNode?.parentElement;
+    const scope = anchorEl?.closest?.('.hl-scope[data-hl-id]');
+    if (!scope) {
+      hideHlToolbar();
+      return;
+    }
+    ui.pendingHighlight = { itemId: scope.dataset.hlId, text };
+    const tb = document.getElementById('hlToolbar');
+    if (tb) {
+      tb.classList.add('show');
+      tb.setAttribute('aria-hidden', 'false');
+    }
   }
 
   function shuffle(arr) {
@@ -75,7 +210,73 @@
   }
 
   function getCourseData() {
-    return COURSE_DATA[ui.course] || { terms: [], qa: [], qb: [] };
+    return COURSE_DATA[ui.course] || { terms: [], termsDeep: {}, qa: [], qb: [] };
+  }
+
+  // 単語帳裏面・用語辞書で共通利用する「直感＋理論＋周辺知識＋関連リンク」4段レンダラ
+  function renderTermRichBlocks(card) {
+    const data = getCourseData();
+    const deep = card.deep || (data.termsDeep && data.termsDeep[card.id]) || null;
+    const allTerms = data.terms || [];
+
+    // 関連用語チップ（明示リンクがあればそれを使い、なければ同分野から自動抽出）
+    let relatedTerms = [];
+    if (deep && Array.isArray(deep.links)) {
+      relatedTerms = deep.links.map((id) => allTerms.find((t) => t.id === id)).filter(Boolean);
+    } else {
+      relatedTerms = allTerms.filter((t) => t.domain === card.domain && t.id !== card.id).slice(0, 4);
+    }
+
+    const chipsHtml = relatedTerms.length > 0 ? `
+      <div class="rel-chip-row">
+        ${relatedTerms.map((rt) => `<button type="button" class="rel-chip" data-jump-term="${esc(rt.id)}">🔍 ${esc(rt.term)}</button>`).join('')}
+      </div>
+    ` : '';
+
+    if (deep) {
+      return `
+        <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
+          <div class="deep-block deep-intuition">
+            <div class="deep-block-title">💡 直感イメージ（要するにこういうこと）</div>
+            <div>${renderWithHighlights(deep.intuition, card.id)}</div>
+          </div>
+          <div class="deep-block deep-theory">
+            <div class="deep-block-title">📘 理論・仕組み（正確な定義）</div>
+            <div>${renderWithHighlights(deep.theory, card.id)}</div>
+          </div>
+          <div class="deep-block deep-around">
+            <div class="deep-block-title">🔗 周辺知識・似ている用語との違い</div>
+            <div>${renderWithHighlights(deep.around, card.id)}</div>
+            ${chipsHtml}
+          </div>
+          <div class="deep-block deep-tip">
+            <div class="deep-block-title">🎯 試験でのひっかけ・出題ポイント</div>
+            <div>${renderWithHighlights(card.tip, card.id)}</div>
+          </div>
+          ${renderHighlightManager(card.id)}
+        </div>
+      `;
+    }
+
+    return `
+      <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
+        <div class="deep-block deep-theory">
+          <div class="deep-block-title">📘 解説・定義</div>
+          <div>${renderWithHighlights(card.meaning, card.id)}</div>
+        </div>
+        <div class="deep-block deep-tip">
+          <div class="deep-block-title">🎯 試験での出題ポイント</div>
+          <div>${renderWithHighlights(card.tip, card.id)}</div>
+        </div>
+        ${relatedTerms.length > 0 ? `
+          <div class="deep-block deep-around">
+            <div class="deep-block-title">🔗 同じ分野の関連用語（タップで調べる）</div>
+            ${chipsHtml}
+          </div>
+        ` : ''}
+        ${renderHighlightManager(card.id)}
+      </div>
+    `;
   }
 
   function domainName(domainId) {
@@ -84,7 +285,10 @@
   }
 
   function syncNavUI() {
-    document.querySelectorAll('.course-pill').forEach((btn) => {
+    const labels = { sg: 'SG 情報セキュ', fe: 'FE 基本情報', am: '高度マネジメント' };
+    const lbl = document.getElementById('courseCurrentLabel');
+    if (lbl) lbl.textContent = labels[ui.course] || ui.course.toUpperCase();
+    document.querySelectorAll('.course-menu-item').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.course === ui.course);
     });
     document.querySelectorAll('.nav-btn, .bnav-btn').forEach((btn) => {
@@ -275,13 +479,13 @@
       <section class="grid-4" style="margin-bottom:16px;">
         <div class="stat-box">
           <div class="stat-label">今日の学習</div>
-          <div class="stat-value">${a.todayCount}<span style="font-size:0.85rem;color:var(--text-muted);"> / ${a.dailyGoal}</span></div>
-          <div class="stat-sub">連続 ${a.streak} 日</div>
+          <div class="stat-value">${formatDuration(a.studyTime.todaySec)}</div>
+          <div class="stat-sub">${a.todayCount}問解答 ／ 連続 ${a.streak} 日</div>
         </div>
         <div class="stat-box">
-          <div class="stat-label">単語カード習得</div>
-          <div class="stat-value">${a.termsMastered}<span style="font-size:0.85rem;color:var(--text-muted);"> / ${a.termsTotal}</span></div>
-          <div class="stat-sub">習得率 ${a.termsTotal ? Math.round((a.termsMastered / a.termsTotal) * 100) : 0}%</div>
+          <div class="stat-label">累計学習時間</div>
+          <div class="stat-value">${formatDuration(a.studyTime.totalSec)}</div>
+          <div class="stat-sub">単語習得 ${a.termsMastered}/${a.termsTotal}語</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">演習カバー率</div>
@@ -292,6 +496,46 @@
           <div class="stat-label">要復習（苦手）</div>
           <div class="stat-value" style="color:${a.weakIds.length > 0 ? 'var(--warning)' : 'var(--success)'};">${a.weakIds.length}問</div>
           <div class="stat-sub">間違えた問題</div>
+        </div>
+      </section>
+
+      <!-- 学習時間の内訳 -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">⏱ 学習時間の内訳（どこに何分使ったか）</h2>
+          <span class="muted">今日 ${formatDuration(a.studyTime.todaySec)} ／ 累計 ${formatDuration(a.studyTime.totalSec)}</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
+          ${[
+            { key: 'cards', label: '🃏 単語帳' },
+            { key: 'qa',    label: '✅ 科目A 4択' },
+            { key: 'qb',    label: '📄 科目B ケース' },
+            { key: 'mock',  label: '⏱ 本番模擬試験' }
+          ].map((secItem) => {
+            const sVal = a.studyTime.bySection[secItem.key] || 0;
+            const pct = a.studyTime.totalSec > 0 ? Math.round((sVal / a.studyTime.totalSec) * 100) : 0;
+            return `
+              <div class="time-bar-row">
+                <span style="font-weight:700;">${secItem.label}</span>
+                <div class="progress-track" style="height:8px;">
+                  <div class="progress-fill" style="width:${pct}%"></div>
+                </div>
+                <span style="text-align:right;font-weight:700;font-variant-numeric:tabular-nums;">${formatDuration(sVal)}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div class="muted" style="font-size:0.78rem;">分野別の学習時間</div>
+        <div class="time-chip-grid">
+          ${course.domains.map((d) => {
+            const dSec = a.studyTime.byDomain[d.id] || 0;
+            return `
+              <div class="time-chip">
+                <span style="color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:6px;">${esc(d.name)}</span>
+                <strong style="white-space:nowrap;font-variant-numeric:tabular-nums;">${formatDuration(dSec)}</strong>
+              </div>
+            `;
+          }).join('')}
         </div>
       </section>
 
@@ -306,6 +550,7 @@
           <button class="btn btn-primary" id="quickQb">📄 科目B ケース演習</button>
           <button class="btn btn-warning" id="quickWeak" ${a.weakIds.length === 0 ? 'disabled' : ''}>🔁 苦手問題を復習 (${a.weakIds.length})</button>
           <button class="btn btn-success" id="quickMock">⏱️ 本番模擬試験</button>
+          <button class="btn" id="quickLookup">🔍 用語を調べる</button>
         </div>
       </section>
 
@@ -390,6 +635,7 @@
       }
     });
     document.getElementById('quickMock')?.addEventListener('click', () => setView('mock'));
+    document.getElementById('quickLookup')?.addEventListener('click', () => openLookupModal());
     document.getElementById('openSettingsBtn')?.addEventListener('click', () => setView('settings'));
 
     document.querySelectorAll('[data-domain-jump]').forEach((el) => {
@@ -497,9 +743,9 @@
                 <div class="card-tap-hint">タップ（または Space キー）で解説を表示</div>
               ` : `
                 <div>
-                  <div style="font-size:1.15rem;font-weight:800;color:var(--primary);margin-top:12px;">${esc(card.term)}</div>
-                  <div class="card-meaning">${esc(card.meaning)}</div>
-                  <div class="card-tip"><strong>試験ポイント：</strong>${esc(card.tip)}</div>
+                  <div style="font-size:1.18rem;font-weight:800;color:var(--primary);margin-top:12px;">${esc(card.term)}</div>
+                  <div class="muted" style="font-size:0.8rem;">${esc(card.reading)}</div>
+                  ${renderTermRichBlocks(card)}
                 </div>
                 <div class="card-tap-hint">下のボタンで定着度を記録してください（1 / 2 / 3 キー対応）</div>
               `}
@@ -561,9 +807,18 @@
       rebuildCardDeck(false);
       render();
     });
-    document.getElementById('flashcardEl')?.addEventListener('click', () => {
+    document.getElementById('flashcardEl')?.addEventListener('click', (e) => {
+      if (e.target.closest('[data-jump-term], mark.user-hl, .hl-manage-bar')) return;
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) return;
       ui.cardFlipped = !ui.cardFlipped;
       render();
+    });
+    document.querySelectorAll('#flashcardEl [data-jump-term]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openLookupWithTerm(btn.dataset.jumpTerm);
+      });
     });
     document.querySelectorAll('[data-rate]').forEach((btn) => {
       btn.addEventListener('click', () => rateCurrentCard(btn.dataset.rate));
@@ -722,9 +977,10 @@
         </div>
 
         ${isAnswered ? `
-          <div class="explain-box ${isCorrect ? '' : 'is-wrong'}">
+          <div class="explain-box hl-scope ${isCorrect ? '' : 'is-wrong'}" data-hl-id="${esc(q.id)}">
             <div class="explain-title">${isCorrect ? '✅ 正解！' : `✕ 不正解（正解：${CHOICE_LABELS[q.answer]}）`}</div>
-            <div>${esc(q.explain)}</div>
+            <div>${renderWithHighlights(q.explain, q.id)}</div>
+            ${renderHighlightManager(q.id)}
           </div>
           <div class="btn-row" style="margin-top:14px;justify-content:space-between;">
             ${isCorrect && !isWeak ? `<button class="btn btn-warning btn-sm" id="qaGuessWeakBtn">🤔 勘で正解（復習に残す）</button>` : '<span></span>'}
@@ -920,9 +1176,10 @@
 
         <div class="fold-split">
           <div class="fold-pane-left sticky-pane">
-            <div class="case-box" style="margin-bottom:0;">
+            <div class="case-box hl-scope" data-hl-id="${esc(q.id)}" style="margin-bottom:0;">
               <div class="case-title">${esc(q.title)}</div>
-              <div>${esc(q.scenario)}</div>
+              <div>${renderWithHighlights(q.scenario, q.id)}</div>
+              ${renderHighlightManager(q.id)}
             </div>
           </div>
 
@@ -946,9 +1203,9 @@
             </div>
 
             ${isAnswered ? `
-              <div class="explain-box ${isCorrect ? '' : 'is-wrong'}">
+              <div class="explain-box hl-scope ${isCorrect ? '' : 'is-wrong'}" data-hl-id="${esc(q.id)}">
                 <div class="explain-title">${isCorrect ? '✅ 正解！' : `✕ 不正解（正解：${CHOICE_LABELS[q.answer]}）`}</div>
-                <div>${esc(q.explain)}</div>
+                <div>${renderWithHighlights(q.explain, q.id)}</div>
               </div>
               <div class="btn-row" style="margin-top:14px;justify-content:flex-end;">
                 <button class="btn btn-primary" id="qbNextBtn">
@@ -1421,14 +1678,337 @@
   }
 
   // =========================================================
+  // 用語辞書・検索履歴モーダル
+  // =========================================================
+  function formatDateTime(ts) {
+    const d = new Date(ts);
+    return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function openLookupWithTerm(termId) {
+    const data = getCourseData();
+    const t = (data.terms || []).find((x) => x.id === termId);
+    if (!t) return;
+    ui.lookupOpen = true;
+    ui.lookupQuery = '';
+    ui.lookupSelectedTermId = t.id;
+    window.IPAStorage.recordLookup(ui.course, { termId: t.id, term: t.term, query: t.term });
+    const modal = document.getElementById('lookupModal');
+    const input = document.getElementById('lookupInput');
+    if (modal) {
+      modal.classList.add('open');
+      modal.setAttribute('aria-hidden', 'false');
+    }
+    if (input) input.value = '';
+    renderLookupBody();
+  }
+
+  function openLookupModal(initialQuery = '') {
+    ui.lookupOpen = true;
+    ui.lookupQuery = initialQuery;
+    ui.lookupSelectedTermId = null;
+    const modal = document.getElementById('lookupModal');
+    const input = document.getElementById('lookupInput');
+    if (modal) {
+      modal.classList.add('open');
+      modal.setAttribute('aria-hidden', 'false');
+    }
+    if (input) {
+      input.value = initialQuery;
+      setTimeout(() => input.focus(), 50);
+    }
+    renderLookupBody();
+  }
+
+  function closeLookupModal() {
+    ui.lookupOpen = false;
+    const modal = document.getElementById('lookupModal');
+    if (modal) {
+      modal.classList.remove('open');
+      modal.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  function renderLookupBody() {
+    const body = document.getElementById('lookupBody');
+    if (!body) return;
+
+    const data = getCourseData();
+    const terms = data.terms || [];
+    const q = ui.lookupQuery.trim();
+    const qLower = q.toLowerCase();
+    const history = window.IPAStorage.getLookupHistory(ui.course);
+
+    const selectedTerm = ui.lookupSelectedTermId
+      ? terms.find((t) => t.id === ui.lookupSelectedTermId)
+      : null;
+
+    let html = '';
+
+    // 選択中の用語詳細カード
+    if (selectedTerm) {
+      html += `
+        <div class="lookup-detail">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+            <div>
+              <span class="badge badge-${selectedTerm.rank.toLowerCase()}">重要度 ${esc(selectedTerm.rank)}</span>
+              <span class="badge badge-b" style="margin-left:4px;">${esc(domainName(selectedTerm.domain))}</span>
+            </div>
+            <button class="btn btn-sm btn-danger" id="lookupMarkAgainBtn" data-term-id="${esc(selectedTerm.id)}">✕ 単語帳で「もう一度」に登録</button>
+          </div>
+          <div style="font-size:1.15rem;font-weight:800;color:var(--primary);margin-bottom:2px;">${esc(selectedTerm.term)}</div>
+          <div class="muted" style="font-size:0.8rem;margin-bottom:4px;">${esc(selectedTerm.reading)}</div>
+          ${renderTermRichBlocks(selectedTerm)}
+        </div>
+      `;
+    }
+
+    if (q) {
+      const hits = terms.filter((t) => {
+        const deep = t.deep || (data.termsDeep && data.termsDeep[t.id]) || null;
+        const deepText = deep ? `${deep.intuition} ${deep.theory} ${deep.around}` : '';
+        return `${t.term} ${t.reading} ${t.meaning} ${t.tip} ${deepText}`.toLowerCase().includes(qLower);
+      });
+
+      html += `<div class="muted" style="margin-bottom:8px;">「${esc(q)}」の検索結果：${hits.length}件</div>`;
+      if (hits.length > 0) {
+        html += `<div class="domain-list" style="margin-bottom:14px;">`;
+        hits.slice(0, 25).forEach((t) => {
+          html += `
+            <div class="lookup-item" data-lookup-term="${esc(t.id)}">
+              <div style="min-width:0;">
+                <div style="font-weight:700;font-size:0.92rem;">${esc(t.term)}</div>
+                <div class="muted" style="font-size:0.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(t.meaning)}</div>
+              </div>
+              <span class="badge badge-b">${esc(domainName(t.domain))}</span>
+            </div>
+          `;
+        });
+        html += `</div>`;
+      } else {
+        const webUrl = `https://www.google.com/search?q=${encodeURIComponent('情報セキュリティマネジメント ' + q)}`;
+        html += `
+          <div class="stat-box" style="margin-bottom:14px;">
+            <div style="font-weight:700;margin-bottom:6px;">アプリ内の用語カードに見つかりませんでした</div>
+            <p class="muted" style="margin-bottom:10px;">このキーワードを「調べた履歴」に残したり、そのままWeb検索して確認できます。</p>
+            <div class="btn-row">
+              <button class="btn btn-primary btn-sm" id="lookupSaveFreeBtn">📝 履歴にメモ保存</button>
+              <a class="btn btn-sm" href="${webUrl}" target="_blank" rel="noopener noreferrer" id="lookupWebBtn" style="text-decoration:none;">🌐 Googleで調べる</a>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // 調べた履歴
+    html += `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 8px;">
+        <div style="font-weight:700;font-size:0.9rem;">🕒 調べた履歴（${history.length}件）</div>
+        ${history.length > 0 ? `<button class="btn btn-sm" id="clearLookupHistBtn">履歴を全消去</button>` : ''}
+      </div>
+    `;
+
+    if (history.length === 0) {
+      html += `<p class="muted">まだ調べた履歴はありません。上の検索欄から気になる用語を調べてみてください。</p>`;
+    } else {
+      html += `<div class="domain-list">`;
+      history.forEach((h) => {
+        const webUrl = `https://www.google.com/search?q=${encodeURIComponent('情報セキュリティマネジメント ' + h.term)}`;
+        html += `
+          <div class="lookup-item" data-hist-term="${esc(h.termId || '')}" data-hist-query="${esc(h.term)}">
+            <div style="min-width:0;flex:1;">
+              <div style="font-weight:700;font-size:0.9rem;">
+                ${esc(h.term)}
+                ${!h.termId ? `<span class="badge badge-start" style="margin-left:4px;">メモ</span>` : ''}
+              </div>
+              <div class="muted" style="font-size:0.75rem;">${formatDateTime(h.lastAt)} ／ ${h.count}回調べた</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              ${!h.termId ? `<a class="btn btn-sm" href="${webUrl}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;" onclick="event.stopPropagation();">🌐</a>` : ''}
+              <button class="btn btn-sm" data-del-hist="${esc(h.key)}" title="削除">✕</button>
+            </div>
+          </div>
+        `;
+      });
+      html += `</div>`;
+    }
+
+    body.innerHTML = html;
+
+    // イベント紐付け
+    body.querySelectorAll('[data-jump-term]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openLookupWithTerm(btn.dataset.jumpTerm);
+      });
+    });
+
+    body.querySelectorAll('[data-lookup-term]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const tid = el.dataset.lookupTerm;
+        const t = terms.find((x) => x.id === tid);
+        if (!t) return;
+        ui.lookupSelectedTermId = tid;
+        window.IPAStorage.recordLookup(ui.course, { termId: t.id, term: t.term, query: q });
+        renderLookupBody();
+      });
+    });
+
+    body.querySelectorAll('[data-hist-term]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-del-hist]')) return;
+        const tid = el.dataset.histTerm;
+        const qText = el.dataset.histQuery;
+        if (tid) {
+          const t = terms.find((x) => x.id === tid);
+          if (t) {
+            ui.lookupSelectedTermId = tid;
+            window.IPAStorage.recordLookup(ui.course, { termId: t.id, term: t.term, query: t.term });
+            renderLookupBody();
+          }
+        } else {
+          ui.lookupQuery = qText;
+          const inp = document.getElementById('lookupInput');
+          if (inp) inp.value = qText;
+          renderLookupBody();
+        }
+      });
+    });
+
+    body.querySelectorAll('[data-del-hist]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.IPAStorage.removeLookup(ui.course, btn.dataset.delHist);
+        renderLookupBody();
+      });
+    });
+
+    document.getElementById('lookupMarkAgainBtn')?.addEventListener('click', (e) => {
+      const tid = e.currentTarget.dataset.termId;
+      window.IPAStorage.recordTerm(ui.course, tid, 'again');
+      showToast('単語帳の「もう一度」に登録しました！');
+    });
+
+    document.getElementById('lookupSaveFreeBtn')?.addEventListener('click', () => {
+      if (!q) return;
+      window.IPAStorage.recordLookup(ui.course, { termId: null, term: q, query: q });
+      showToast(`「${q}」を調べた履歴に保存しました`);
+      renderLookupBody();
+    });
+
+    document.getElementById('lookupWebBtn')?.addEventListener('click', () => {
+      if (!q) return;
+      window.IPAStorage.recordLookup(ui.course, { termId: null, term: q, query: q });
+      renderLookupBody();
+    });
+
+    document.getElementById('clearLookupHistBtn')?.addEventListener('click', () => {
+      if (confirm('調べた履歴をすべて削除しますか？')) {
+        window.IPAStorage.clearLookupHistory(ui.course);
+        renderLookupBody();
+      }
+    });
+  }
+
+  // =========================================================
   // 初期化・グローバルイベント
   // =========================================================
   function init() {
-    document.querySelectorAll('.course-pill').forEach((btn) => {
-      btn.addEventListener('click', () => setCourse(btn.dataset.course));
+    // コース切替ドロップダウン（普段はSGのみ表示、タップで他コース展開）
+    const courseBtn = document.getElementById('courseCurrentBtn');
+    const courseMenu = document.getElementById('courseMenu');
+    const closeCourseMenu = () => {
+      courseMenu?.classList.remove('open');
+      courseBtn?.setAttribute('aria-expanded', 'false');
+    };
+    courseBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !courseMenu?.classList.contains('open');
+      courseMenu?.classList.toggle('open', willOpen);
+      courseBtn.setAttribute('aria-expanded', String(willOpen));
     });
+    document.querySelectorAll('.course-menu-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        closeCourseMenu();
+        setCourse(btn.dataset.course);
+      });
+    });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#courseDropdown')) closeCourseMenu();
+    });
+
     document.querySelectorAll('.nav-btn, .bnav-btn').forEach((btn) => {
       btn.addEventListener('click', () => setView(btn.dataset.view));
+    });
+
+    // 用語検索モーダル
+    document.getElementById('openLookupBtn')?.addEventListener('click', () => openLookupModal());
+    document.getElementById('closeLookupBtn')?.addEventListener('click', closeLookupModal);
+    document.getElementById('lookupModal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'lookupModal') closeLookupModal();
+    });
+    document.getElementById('lookupInput')?.addEventListener('input', (e) => {
+      ui.lookupQuery = e.target.value;
+      renderLookupBody();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && ui.lookupOpen) closeLookupModal();
+    });
+
+    // 蛍光ペン（ハイライト）選択検知＆適用・解除
+    document.addEventListener('selectionchange', handleSelectionChange);
+    document.querySelectorAll('[data-hl-color]').forEach((btn) => {
+      const applyColor = (e) => {
+        e.preventDefault();
+        if (!ui.pendingHighlight) return;
+        const { itemId, text } = ui.pendingHighlight;
+        window.IPAStorage.addHighlight(ui.course, itemId, text, btn.dataset.hlColor);
+        window.getSelection()?.removeAllRanges();
+        hideHlToolbar();
+        showToast(`「${text.slice(0, 14)}${text.length > 14 ? '…' : ''}」をハイライトしました`);
+        if (ui.lookupOpen) renderLookupBody();
+        render();
+      };
+      btn.addEventListener('pointerdown', (e) => e.preventDefault());
+      btn.addEventListener('mousedown', (e) => e.preventDefault());
+      btn.addEventListener('touchend', applyColor, { passive: false });
+      btn.addEventListener('click', applyColor);
+    });
+    document.getElementById('hlCancelBtn')?.addEventListener('click', () => {
+      window.getSelection()?.removeAllRanges();
+      hideHlToolbar();
+    });
+    document.addEventListener('click', (e) => {
+      // 1タップ削除チップ
+      const delBtn = e.target.closest('[data-remove-hl-item]');
+      if (delBtn) {
+        e.stopPropagation();
+        window.IPAStorage.removeHighlight(ui.course, delBtn.dataset.removeHlItem, delBtn.dataset.removeHlText);
+        showToast('ハイライトを消しました');
+        if (ui.lookupOpen) renderLookupBody();
+        render();
+        return;
+      }
+      // すべて消すボタン
+      const clearBtn = e.target.closest('[data-clear-hl-item]');
+      if (clearBtn) {
+        e.stopPropagation();
+        const itemId = clearBtn.dataset.clearHlItem;
+        const list = [...window.IPAStorage.getHighlights(ui.course, itemId)];
+        list.forEach((h) => window.IPAStorage.removeHighlight(ui.course, itemId, h.text));
+        showToast('このページのハイライトをすべて消しました');
+        if (ui.lookupOpen) renderLookupBody();
+        render();
+        return;
+      }
+      // ハイライト文字列自体の直接タップでも1タップ即解除
+      const mark = e.target.closest('mark.user-hl');
+      if (!mark) return;
+      e.stopPropagation();
+      window.IPAStorage.removeHighlight(ui.course, mark.dataset.hlItem, mark.dataset.hlText);
+      showToast('ハイライトを消しました');
+      if (ui.lookupOpen) renderLookupBody();
+      render();
     });
 
     // 単語帳キーボードショートカット
@@ -1448,12 +2028,29 @@
       }
     });
 
+    // 操作検知で学習タイマーのアイドル判定をリセット
+    ['pointerdown', 'keydown', 'scroll'].forEach((ev) => {
+      window.addEventListener(ev, () => {
+        ui.lastInteractionAt = Date.now();
+      }, { passive: true });
+    });
+
+    // 1秒ごとに学習時間を自動計測（単語帳・科目A/B・模試の画面でアクティブな間のみ）
+    setInterval(() => {
+      const ctx = getActiveStudyContext();
+      if (ctx) {
+        window.IPAStorage.addStudySeconds(ui.course, ctx.section, ctx.domain, 1);
+      }
+      updateStudyLiveBadge();
+    }, 1000);
+
     // Service Worker 登録
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
 
     syncNavUI();
+    updateStudyLiveBadge();
     render();
   }
 

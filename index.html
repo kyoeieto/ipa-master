@@ -6,10 +6,12 @@
   <meta name="theme-color" content="#0b1120" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="IPA MASTER" />
   <title>IPA MASTER｜情報セキュリティマネジメント・FE・高度試験 対策アプリ</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="512x512" href="./icons/icon-512.png" />
   <link rel="stylesheet" href="./css/style.css" />
 </head>
 <body>
@@ -24,10 +26,32 @@
         </div>
       </div>
 
-      <div class="course-switcher" id="courseSwitcher" role="tablist" aria-label="試験コース切替">
-        <button class="course-pill active" data-course="sg">SG 情報セキュ</button>
-        <button class="course-pill" data-course="fe">FE 基本情報</button>
-        <button class="course-pill" data-course="am">高度マネジメント</button>
+      <div class="top-right-group">
+        <button class="lookup-trigger-btn" id="openLookupBtn" title="気になる用語を調べる（履歴保存）">🔍 調べる</button>
+        <div class="study-live-pill" id="studyLivePill" title="今日の学習時間（自動計測中）">
+          <span class="live-dot" id="studyLiveDot"></span>
+          <span id="studyLiveText">今日 0分</span>
+        </div>
+        <div class="course-dropdown" id="courseDropdown">
+          <button class="course-current-btn" id="courseCurrentBtn" type="button" aria-haspopup="true" aria-expanded="false">
+            <span id="courseCurrentLabel">SG 情報セキュ</span>
+            <span class="caret">▾</span>
+          </button>
+          <div class="course-menu" id="courseMenu" role="menu">
+            <button class="course-menu-item active" data-course="sg" role="menuitem">
+              <strong>SG 情報セキュリティマネジメント</strong>
+              <span class="muted" style="font-size:0.72rem;">学習中</span>
+            </button>
+            <button class="course-menu-item" data-course="fe" role="menuitem">
+              <strong>FE 基本情報技術者試験</strong>
+              <span class="muted" style="font-size:0.72rem;">3ヶ月後予定</span>
+            </button>
+            <button class="course-menu-item" data-course="am" role="menuitem">
+              <strong>高度情報技術マネジメント試験</strong>
+              <span class="muted" style="font-size:0.72rem;">2027年度〜 新設</span>
+            </button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -71,6 +95,29 @@
     </nav>
   </div>
 
+  <!-- 用語辞書・検索履歴モーダル -->
+  <div class="modal-backdrop" id="lookupModal" aria-hidden="true">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="用語を調べる">
+      <div class="modal-head">
+        <div style="font-weight:800;font-size:1rem;">🔍 用語を調べる・検索履歴</div>
+        <button class="btn btn-sm" id="closeLookupBtn">✕ 閉じる</button>
+      </div>
+      <div class="lookup-search-row">
+        <input type="search" id="lookupInput" class="lookup-input" placeholder="用語・略語・キーワードを入力（例：DLP, パスキー, 報告期限）" autocomplete="off" />
+      </div>
+      <div class="modal-body" id="lookupBody"></div>
+    </div>
+  </div>
+
+  <!-- フローティング蛍光ペン（ハイライト）バー -->
+  <div class="hl-toolbar" id="hlToolbar" aria-hidden="true">
+    <span class="hl-toolbar-label">🖍 マーカー:</span>
+    <button class="hl-pick-btn hl-pick-yellow" data-hl-color="yellow">黄</button>
+    <button class="hl-pick-btn hl-pick-pink" data-hl-color="pink">ピンク</button>
+    <button class="hl-pick-btn hl-pick-blue" data-hl-color="blue">青</button>
+    <button class="hl-pick-btn" id="hlCancelBtn">✕</button>
+  </div>
+
   <!-- トースト通知 -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -78,6 +125,9 @@
   <script src="./js/courses.js"></script>
   <script src="./js/storage.js"></script>
   <script src="./js/data/sg/terms.js"></script>
+  <script src="./js/data/sg/terms-deep.js"></script>
+  <script src="./js/data/sg/terms-index1.js"></script>
+  <script src="./js/data/sg/terms-index2.js"></script>
   <script src="./js/data/sg/qa-sec1.js"></script>
   <script src="./js/data/sg/qa-sec2.js"></script>
   <script src="./js/data/sg/qa-rel.js"></script>
