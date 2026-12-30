@@ -1,0 +1,1461 @@
+// IPA MASTER メインアプリケーション
+(() => {
+  const COURSE_DATA = {
+    sg: {
+      terms: window.SG_TERMS || [],
+      qa: [
+        ...(window.SG_QA_SEC1 || []),
+        ...(window.SG_QA_SEC2 || []),
+        ...(window.SG_QA_REL || [])
+      ],
+      qb: window.SG_QB_CASES || []
+    }
+  };
+
+  const ui = {
+    course: window.IPAStorage.load().activeCourse || 'sg',
+    view: 'home',
+    // 単語帳状態
+    cardFilter: { domain: 'all', status: 'all', rank: 'all' },
+    cardDeck: [],
+    cardIndex: 0,
+    cardFlipped: false,
+    // 科目A状態
+    qaConfig: { mode: 'all', domain: 'all', count: 10 },
+    qaSession: null,
+    // 科目B状態
+    qbSession: null,
+    // 模試状態
+    mockSession: null,
+    mockTimerId: null
+  };
+
+  const CHOICE_LABELS = ['ア', 'イ', 'ウ', 'エ'];
+
+  function esc(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function shuffle(arr) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  // 選択肢の位置の丸暗記を防ぐため、出題ごとに選択肢をランダムシャッフル
+  function shuffleQuestionChoices(q) {
+    const indexed = q.choices.map((text, origIdx) => ({ text, isAnswer: origIdx === q.answer }));
+    const mixed = shuffle(indexed);
+    return {
+      ...q,
+      choices: mixed.map((x) => x.text),
+      answer: mixed.findIndex((x) => x.isAnswer)
+    };
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el._tid);
+    el._tid = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  function getCourseMeta() {
+    return window.IPA_COURSES[ui.course];
+  }
+
+  function getCourseData() {
+    return COURSE_DATA[ui.course] || { terms: [], qa: [], qb: [] };
+  }
+
+  function domainName(domainId) {
+    const d = getCourseMeta().domains.find((x) => x.id === domainId);
+    return d ? d.name : domainId;
+  }
+
+  function syncNavUI() {
+    document.querySelectorAll('.course-pill').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.course === ui.course);
+    });
+    document.querySelectorAll('.nav-btn, .bnav-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.view === ui.view);
+    });
+  }
+
+  function setView(view) {
+    if (ui.mockSession && !ui.mockSession.finished && ui.view === 'mock' && view !== 'mock') {
+      if (!confirm('模擬試験の途中です。中断して別画面へ移動しますか？')) return;
+      stopMockTimer();
+      ui.mockSession = null;
+    }
+    ui.view = view;
+    syncNavUI();
+    render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  function setCourse(courseId) {
+    if (ui.mockSession && !ui.mockSession.finished) {
+      if (!confirm('模擬試験の途中です。中断してコースを切り替えますか？')) return;
+      stopMockTimer();
+      ui.mockSession = null;
+    }
+    ui.course = courseId;
+    window.IPAStorage.setActiveCourse(courseId);
+    ui.qaSession = null;
+    ui.qbSession = null;
+    ui.cardDeck = [];
+    syncNavUI();
+    render();
+  }
+
+  function render() {
+    const main = document.getElementById('mainContent');
+    const course = getCourseMeta();
+    if (course.status !== 'active') {
+      main.innerHTML = renderPlannedCourse(course);
+      bindPlannedCourseEvents();
+      return;
+    }
+
+    switch (ui.view) {
+      case 'home':
+        main.innerHTML = renderHome();
+        bindHomeEvents();
+        break;
+      case 'cards':
+        if (ui.cardDeck.length === 0) rebuildCardDeck(false);
+        main.innerHTML = renderCards();
+        bindCardEvents();
+        break;
+      case 'qa':
+        main.innerHTML = renderQA();
+        bindQAEvents();
+        break;
+      case 'qb':
+        main.innerHTML = renderQB();
+        bindQBEvents();
+        break;
+      case 'mock':
+        main.innerHTML = renderMock();
+        bindMockEvents();
+        break;
+      case 'settings':
+        main.innerHTML = renderSettings();
+        bindSettingsEvents();
+        break;
+    }
+  }
+
+  // =========================================================
+  // 将来コース（FE / 高度情報技術マネジメント）プレビュー画面
+  // =========================================================
+  function renderPlannedCourse(course) {
+    return `
+      <section class="panel">
+        <span class="roadmap-badge">${esc(course.targetSchedule || '準備中')}</span>
+        <h2 class="panel-title" style="font-size:1.3rem;margin-bottom:8px;">${esc(course.name)}</h2>
+        <p class="muted" style="margin-bottom:16px;">${esc(course.summary)}</p>
+
+        <div class="grid-4" style="margin-bottom:16px;">
+          <div class="stat-box">
+            <div class="stat-label">試験形式</div>
+            <div class="stat-value" style="font-size:1.1rem;">CBT 多肢選択</div>
+            <div class="stat-sub">共通学習エンジン対応</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">科目A 目安</div>
+            <div class="stat-value">${course.examFormat.subjectACount}問</div>
+            <div class="stat-sub">知識・4択</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">科目B 目安</div>
+            <div class="stat-value">${course.examFormat.subjectBCount}問</div>
+            <div class="stat-sub">実践・ケース/アルゴリズム</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">合格基準</div>
+            <div class="stat-value">${course.examFormat.passingScore}点</div>
+            <div class="stat-sub">1000点満点（安全圏80%）</div>
+          </div>
+        </div>
+
+        <h3 class="panel-title" style="margin-bottom:10px;">収録予定の出題ドメイン</h3>
+        <div class="domain-list" style="margin-bottom:18px;">
+          ${course.domains.map((d) => `
+            <div class="domain-row" style="cursor:default;">
+              <div class="domain-row-top">
+                <span class="domain-name">${esc(d.name)}</span>
+                <span class="badge badge-b">${esc(d.group)}</span>
+              </div>
+              <div class="domain-meta">${esc(d.desc)}</div>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="explain-box" style="margin-top:0;margin-bottom:16px;">
+          <div class="explain-title">拡張準備OK</div>
+          このアプリはコース別データ構造（<code>js/data/${esc(course.id)}/</code>）に対応しています。SGの学習が軌道に乗ったら、ここに ${esc(course.code)} 用の用語カード・科目A・科目Bデータパックを追加するだけでそのまま稼働します。
+        </div>
+
+        <button class="btn btn-primary" id="backToSgBtn">SG（情報セキュリティマネジメント）に戻る</button>
+      </section>
+    `;
+  }
+
+  function bindPlannedCourseEvents() {
+    const btn = document.getElementById('backToSgBtn');
+    if (btn) btn.addEventListener('click', () => setCourse('sg'));
+  }
+
+  // =========================================================
+  // ホーム・合格判定ダッシュボード
+  // =========================================================
+  function renderHome() {
+    const data = getCourseData();
+    const a = window.IPAStorage.computeAnalytics(ui.course, data.terms, data.qa, data.qb);
+    const course = getCourseMeta();
+    const scorePct = Math.min(100, Math.round((a.estimatedScore / 1000) * 100));
+    const latestMock = a.mocks[0] || null;
+    const minRate = Object.values(a.domainStats).reduce((acc, s) => {
+      if (s.rate === null) return 0;
+      return Math.min(acc, s.rate);
+    }, 100);
+
+    const checks = [
+      { ok: a.coverageRate >= 70, text: `全分野の問題カバー率 70%以上（現在 ${a.coverageRate}%）` },
+      { ok: a.overallRate >= 80 && a.totalAttemptedQ >= 10, text: `全体正答率 80%以上（現在 ${a.overallRate}%）` },
+      { ok: minRate >= 65 && a.totalAttemptedQ >= 10, text: `全8分野で65%以上（弱点分野なし）` },
+      { ok: !!(latestMock && latestMock.rate >= 80), text: `模擬試験モードで80%以上達成（直近 ${latestMock ? latestMock.rate + '%' : '未受験'}）` }
+    ];
+
+    return `
+      <!-- 合格判定カード -->
+      <section class="verdict-card">
+        <div class="verdict-top">
+          <div>
+            <div class="muted" style="margin-bottom:4px;">${esc(course.name)}｜予想スコア</div>
+            <div>
+              <span class="score-big">${a.estimatedScore}</span>
+              <span class="score-unit"> / 1000点（合格基準 600点）</span>
+            </div>
+          </div>
+          <span class="badge badge-${esc(a.verdict.level)}">${esc(a.verdict.label)}</span>
+        </div>
+
+        <div class="progress-track" style="margin:12px 0 8px;">
+          <div class="progress-fill ${a.estimatedScore >= 750 ? 'good' : a.estimatedScore >= 600 ? '' : 'warn'}" style="width:${scorePct}%"></div>
+          <div class="pass-marker" style="left:60%;" title="合格ライン 600点"></div>
+          <div class="pass-marker" style="left:80%;background:var(--success);" title="安全合格ライン 800点"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:0.74rem;color:var(--text-muted);margin-bottom:10px;">
+          <span>0点</span>
+          <span>合格ライン 600点</span>
+          <span style="color:var(--success);">合格確実 800点</span>
+        </div>
+        <p style="font-size:0.88rem;margin-bottom:12px;">${esc(a.verdict.desc)}</p>
+
+        <div style="display:grid;gap:6px;background:rgba(11,17,32,0.45);padding:10px 12px;border-radius:10px;font-size:0.82rem;">
+          <div style="font-weight:700;color:var(--primary);margin-bottom:2px;">「合格確実」判定の4条件</div>
+          ${checks.map((c) => `<div>${c.ok ? '✅' : '⬜'} ${esc(c.text)}</div>`).join('')}
+        </div>
+      </section>
+
+      <!-- サマリー4指標 -->
+      <section class="grid-4" style="margin-bottom:16px;">
+        <div class="stat-box">
+          <div class="stat-label">今日の学習</div>
+          <div class="stat-value">${a.todayCount}<span style="font-size:0.85rem;color:var(--text-muted);"> / ${a.dailyGoal}</span></div>
+          <div class="stat-sub">連続 ${a.streak} 日</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">単語カード習得</div>
+          <div class="stat-value">${a.termsMastered}<span style="font-size:0.85rem;color:var(--text-muted);"> / ${a.termsTotal}</span></div>
+          <div class="stat-sub">習得率 ${a.termsTotal ? Math.round((a.termsMastered / a.termsTotal) * 100) : 0}%</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">演習カバー率</div>
+          <div class="stat-value">${a.coverageRate}%</div>
+          <div class="stat-sub">${a.totalAttemptedQ} / ${a.questionsTotal} 問解答</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">要復習（苦手）</div>
+          <div class="stat-value" style="color:${a.weakIds.length > 0 ? 'var(--warning)' : 'var(--success)'};">${a.weakIds.length}問</div>
+          <div class="stat-sub">間違えた問題</div>
+        </div>
+      </section>
+
+      <!-- クイックアクション -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">すぐ始める</h2>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="quickCards">🃏 単語帳を回す</button>
+          <button class="btn btn-primary" id="quickQa">✅ 科目A 10問テスト</button>
+          <button class="btn btn-primary" id="quickQb">📄 科目B ケース演習</button>
+          <button class="btn btn-warning" id="quickWeak" ${a.weakIds.length === 0 ? 'disabled' : ''}>🔁 苦手問題を復習 (${a.weakIds.length})</button>
+          <button class="btn btn-success" id="quickMock">⏱️ 本番模擬試験</button>
+        </div>
+      </section>
+
+      <!-- シラバス全分野の習得状況 -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">シラバス全8分野の習得状況</h2>
+          <span class="muted">分野をタップして演習へ</span>
+        </div>
+        <div class="domain-list domain-grid-fold">
+          ${course.domains.map((d) => {
+            const st = a.domainStats[d.id];
+            const rateText = st.rate === null ? '未演習' : `${st.rate}%`;
+            const barClass = st.rate === null ? '' : st.rate >= 80 ? 'good' : st.rate >= 65 ? 'warn' : 'bad';
+            return `
+              <div class="domain-row" data-domain-jump="${esc(d.id)}">
+                <div class="domain-row-top">
+                  <div>
+                    <span class="badge badge-b" style="margin-right:6px;">${esc(d.group)}</span>
+                    <span class="domain-name">${esc(d.name)}</span>
+                  </div>
+                  <div style="font-weight:800;font-size:0.9rem;">
+                    ${rateText}
+                    <span class="domain-meta">（${st.attemptedQ}/${st.totalQ}問）</span>
+                  </div>
+                </div>
+                <div class="progress-track" style="height:8px;margin-bottom:6px;">
+                  <div class="progress-fill ${barClass}" style="width:${st.rate ?? 0}%"></div>
+                </div>
+                <div class="domain-meta">${esc(d.desc)}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </section>
+
+      <!-- 直近の模擬試験履歴 -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">模擬試験の履歴</h2>
+          <button class="btn btn-sm" id="openSettingsBtn">⚙️ データ管理</button>
+        </div>
+        ${a.mocks.length === 0 ? `<p class="muted">まだ模擬試験の記録はありません。「本番模擬試験」タブから受験できます。</p>` : `
+          <div class="domain-list">
+            ${a.mocks.slice(0, 5).map((m) => `
+              <div class="domain-row" style="cursor:default;">
+                <div class="domain-row-top">
+                  <span class="domain-name">${esc(m.modeLabel)}（${esc(m.date)}）</span>
+                  <span class="badge ${m.rate >= 80 ? 'badge-safe' : m.score1000 >= 600 ? 'badge-likely' : 'badge-danger'}">
+                    ${m.score1000}点 / ${m.rate}%（${m.correct}/${m.total}）
+                  </span>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `}
+      </section>
+    `;
+  }
+
+  function bindHomeEvents() {
+    document.getElementById('quickCards')?.addEventListener('click', () => setView('cards'));
+    document.getElementById('quickQa')?.addEventListener('click', () => {
+      startQASession({ mode: 'all', domain: 'all', count: 10 });
+      setView('qa');
+    });
+    document.getElementById('quickQb')?.addEventListener('click', () => {
+      startQBSession(false);
+      setView('qb');
+    });
+    document.getElementById('quickWeak')?.addEventListener('click', () => {
+      const data = getCourseData();
+      const state = window.IPAStorage.load();
+      const c = state.courses[ui.course] || { questions: {} };
+      const weakQa = data.qa.filter((q) => c.questions[q.id]?.wrongFlag);
+      if (weakQa.length > 0) {
+        startQASession({ mode: 'weak', domain: 'all', count: 999 });
+        setView('qa');
+      } else {
+        startQBSession(true);
+        setView('qb');
+      }
+    });
+    document.getElementById('quickMock')?.addEventListener('click', () => setView('mock'));
+    document.getElementById('openSettingsBtn')?.addEventListener('click', () => setView('settings'));
+
+    document.querySelectorAll('[data-domain-jump]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const domainId = el.dataset.domainJump;
+        if (domainId === 'subject-b') {
+          startQBSession(false);
+          setView('qb');
+        } else {
+          startQASession({ mode: 'domain', domain: domainId, count: 999 });
+          setView('qa');
+        }
+      });
+    });
+  }
+
+  // =========================================================
+  // 単語帳（フラッシュカード）
+  // =========================================================
+  function rebuildCardDeck(doShuffle = false) {
+    const data = getCourseData();
+    const state = window.IPAStorage.load();
+    const cTerms = (state.courses[ui.course] && state.courses[ui.course].terms) || {};
+
+    let list = data.terms.filter((t) => {
+      if (ui.cardFilter.domain !== 'all' && t.domain !== ui.cardFilter.domain) return false;
+      if (ui.cardFilter.rank !== 'all' && t.rank !== ui.cardFilter.rank) return false;
+      const st = cTerms[t.id]?.status || 'unseen';
+      if (ui.cardFilter.status === 'todo' && st === 'mastered') return false;
+      if (ui.cardFilter.status === 'again' && st !== 'again') return false;
+      if (ui.cardFilter.status === 'fuzzy' && st !== 'fuzzy') return false;
+      if (ui.cardFilter.status === 'mastered' && st !== 'mastered') return false;
+      return true;
+    });
+
+    if (doShuffle) list = shuffle(list);
+    ui.cardDeck = list;
+    ui.cardIndex = 0;
+    ui.cardFlipped = false;
+  }
+
+  function renderCards() {
+    const course = getCourseMeta();
+    const state = window.IPAStorage.load();
+    const cTerms = (state.courses[ui.course] && state.courses[ui.course].terms) || {};
+    const termDomains = course.domains.filter((d) => d.id !== 'subject-b');
+    const card = ui.cardDeck[ui.cardIndex];
+    const cardStatus = card ? (cTerms[card.id]?.status || 'unseen') : null;
+    const statusMap = {
+      unseen: ['未学習', 'badge-start'],
+      again: ['もう一度', 'badge-danger'],
+      fuzzy: ['あいまい', 'badge-close'],
+      mastered: ['覚えた', 'badge-safe']
+    };
+
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">重要用語 暗記カード</h2>
+          <span class="muted">${ui.cardDeck.length > 0 ? `${ui.cardIndex + 1} / ${ui.cardDeck.length} 語` : '0 語'}</span>
+        </div>
+
+        <div class="filter-bar">
+          <select class="input-select" id="cardDomainSel">
+            <option value="all">全分野</option>
+            ${termDomains.map((d) => `<option value="${esc(d.id)}" ${ui.cardFilter.domain === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
+          </select>
+          <select class="input-select" id="cardStatusSel">
+            <option value="all" ${ui.cardFilter.status === 'all' ? 'selected' : ''}>すべての状態</option>
+            <option value="todo" ${ui.cardFilter.status === 'todo' ? 'selected' : ''}>未習得のみ</option>
+            <option value="again" ${ui.cardFilter.status === 'again' ? 'selected' : ''}>「もう一度」のみ</option>
+            <option value="fuzzy" ${ui.cardFilter.status === 'fuzzy' ? 'selected' : ''}>「あいまい」のみ</option>
+            <option value="mastered" ${ui.cardFilter.status === 'mastered' ? 'selected' : ''}>「覚えた」のみ</option>
+          </select>
+          <select class="input-select" id="cardRankSel">
+            <option value="all" ${ui.cardFilter.rank === 'all' ? 'selected' : ''}>重要度：すべて</option>
+            <option value="S" ${ui.cardFilter.rank === 'S' ? 'selected' : ''}>重要度 S（超頻出）</option>
+            <option value="A" ${ui.cardFilter.rank === 'A' ? 'selected' : ''}>重要度 A（頻出）</option>
+            <option value="B" ${ui.cardFilter.rank === 'B' ? 'selected' : ''}>重要度 B（押さえ）</option>
+          </select>
+          <button class="btn btn-sm" id="cardShuffleBtn">🔀 シャッフル</button>
+        </div>
+
+        ${!card ? `
+          <div style="text-align:center;padding:36px 12px;">
+            <p class="muted" style="margin-bottom:12px;">この条件に該当する単語カードはありません。</p>
+            <button class="btn btn-primary" id="cardResetFilterBtn">絞り込みをリセット</button>
+          </div>
+        ` : `
+          <div class="flashcard-wrap">
+            <div class="flashcard ${ui.cardFlipped ? 'flipped' : ''}" id="flashcardEl">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <div>
+                  <span class="badge badge-${card.rank.toLowerCase()}">重要度 ${esc(card.rank)}</span>
+                  <span class="badge badge-b" style="margin-left:4px;">${esc(domainName(card.domain))}</span>
+                </div>
+                <span class="badge ${statusMap[cardStatus][1]}">${statusMap[cardStatus][0]}</span>
+              </div>
+
+              ${!ui.cardFlipped ? `
+                <div>
+                  <div class="card-term">${esc(card.term)}</div>
+                  <div class="card-reading">${esc(card.reading)}</div>
+                </div>
+                <div class="card-tap-hint">タップ（または Space キー）で解説を表示</div>
+              ` : `
+                <div>
+                  <div style="font-size:1.15rem;font-weight:800;color:var(--primary);margin-top:12px;">${esc(card.term)}</div>
+                  <div class="card-meaning">${esc(card.meaning)}</div>
+                  <div class="card-tip"><strong>試験ポイント：</strong>${esc(card.tip)}</div>
+                </div>
+                <div class="card-tap-hint">下のボタンで定着度を記録してください（1 / 2 / 3 キー対応）</div>
+              `}
+            </div>
+          </div>
+
+          <div class="rate-buttons">
+            <button class="btn btn-danger" data-rate="again">✕ もう一度</button>
+            <button class="btn btn-warning" data-rate="fuzzy">△ あいまい</button>
+            <button class="btn btn-success" data-rate="mastered">◎ 覚えた！</button>
+          </div>
+
+          <div class="btn-row" style="justify-content:space-between;margin-top:12px;">
+            <button class="btn btn-sm" id="cardPrevBtn" ${ui.cardIndex === 0 ? 'disabled' : ''}>← 前のカード</button>
+            <button class="btn btn-sm" id="cardNextBtn" ${ui.cardIndex >= ui.cardDeck.length - 1 ? 'disabled' : ''}>次のカード →</button>
+          </div>
+        `}
+      </section>
+    `;
+  }
+
+  function rateCurrentCard(status) {
+    const card = ui.cardDeck[ui.cardIndex];
+    if (!card) return;
+    window.IPAStorage.recordTerm(ui.course, card.id, status);
+    if (ui.cardIndex < ui.cardDeck.length - 1) {
+      ui.cardIndex++;
+      ui.cardFlipped = false;
+    } else {
+      ui.cardFlipped = false;
+      showToast('このデッキの最後まで到達しました！');
+    }
+    render();
+  }
+
+  function bindCardEvents() {
+    document.getElementById('cardDomainSel')?.addEventListener('change', (e) => {
+      ui.cardFilter.domain = e.target.value;
+      rebuildCardDeck(false);
+      render();
+    });
+    document.getElementById('cardStatusSel')?.addEventListener('change', (e) => {
+      ui.cardFilter.status = e.target.value;
+      rebuildCardDeck(false);
+      render();
+    });
+    document.getElementById('cardRankSel')?.addEventListener('change', (e) => {
+      ui.cardFilter.rank = e.target.value;
+      rebuildCardDeck(false);
+      render();
+    });
+    document.getElementById('cardShuffleBtn')?.addEventListener('click', () => {
+      rebuildCardDeck(true);
+      showToast('カードをシャッフルしました');
+      render();
+    });
+    document.getElementById('cardResetFilterBtn')?.addEventListener('click', () => {
+      ui.cardFilter = { domain: 'all', status: 'all', rank: 'all' };
+      rebuildCardDeck(false);
+      render();
+    });
+    document.getElementById('flashcardEl')?.addEventListener('click', () => {
+      ui.cardFlipped = !ui.cardFlipped;
+      render();
+    });
+    document.querySelectorAll('[data-rate]').forEach((btn) => {
+      btn.addEventListener('click', () => rateCurrentCard(btn.dataset.rate));
+    });
+    document.getElementById('cardPrevBtn')?.addEventListener('click', () => {
+      if (ui.cardIndex > 0) {
+        ui.cardIndex--;
+        ui.cardFlipped = false;
+        render();
+      }
+    });
+    document.getElementById('cardNextBtn')?.addEventListener('click', () => {
+      if (ui.cardIndex < ui.cardDeck.length - 1) {
+        ui.cardIndex++;
+        ui.cardFlipped = false;
+        render();
+      }
+    });
+  }
+
+  // =========================================================
+  // 科目A 4択演習
+  // =========================================================
+  function startQASession(config) {
+    const data = getCourseData();
+    const state = window.IPAStorage.load();
+    const qRecs = (state.courses[ui.course] && state.courses[ui.course].questions) || {};
+
+    let pool = [...data.qa];
+    if (config.mode === 'domain' && config.domain !== 'all') {
+      pool = pool.filter((q) => q.domain === config.domain);
+    } else if (config.mode === 'weak') {
+      pool = pool.filter((q) => qRecs[q.id]?.wrongFlag);
+    } else if (config.mode === 'unseen') {
+      pool = pool.filter((q) => !qRecs[q.id] || qRecs[q.id].attempts === 0);
+    }
+
+    pool = shuffle(pool).slice(0, config.count).map(shuffleQuestionChoices);
+    ui.qaConfig = { ...config };
+    ui.qaSession = {
+      items: pool,
+      index: 0,
+      selected: null,
+      correctCount: 0,
+      finished: pool.length === 0
+    };
+  }
+
+  function renderQA() {
+    const course = getCourseMeta();
+    const data = getCourseData();
+    const state = window.IPAStorage.load();
+    const qRecs = (state.courses[ui.course] && state.courses[ui.course].questions) || {};
+    const qaDomains = course.domains.filter((d) => d.id !== 'subject-b');
+    const weakCount = data.qa.filter((q) => qRecs[q.id]?.wrongFlag).length;
+    const unseenCount = data.qa.filter((q) => !qRecs[q.id] || qRecs[q.id].attempts === 0).length;
+
+    if (!ui.qaSession) {
+      return `
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">科目A 4択問題 演習（全${data.qa.length}問）</h2>
+          </div>
+          <p class="muted" style="margin-bottom:14px;">出題モードと問題数を選んでスタートしてください。解答後に詳しい解説が表示されます。</p>
+
+          <div class="filter-bar">
+            <select class="input-select" id="qaModeSel">
+              <option value="all" ${ui.qaConfig.mode === 'all' ? 'selected' : ''}>全分野からランダム</option>
+              <option value="domain" ${ui.qaConfig.mode === 'domain' ? 'selected' : ''}>分野を指定して集中演習</option>
+              <option value="weak" ${ui.qaConfig.mode === 'weak' ? 'selected' : ''}>苦手・間違えた問題のみ（${weakCount}問）</option>
+              <option value="unseen" ${ui.qaConfig.mode === 'unseen' ? 'selected' : ''}>未解答のみ（${unseenCount}問）</option>
+            </select>
+
+            <select class="input-select" id="qaDomainSel" style="${ui.qaConfig.mode === 'domain' ? '' : 'display:none;'}">
+              ${qaDomains.map((d) => `<option value="${esc(d.id)}" ${ui.qaConfig.domain === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
+            </select>
+
+            <select class="input-select" id="qaCountSel">
+              <option value="5" ${ui.qaConfig.count === 5 ? 'selected' : ''}>5問（スキマ時間）</option>
+              <option value="10" ${ui.qaConfig.count === 10 ? 'selected' : ''}>10問（標準）</option>
+              <option value="20" ${ui.qaConfig.count === 20 ? 'selected' : ''}>20問（しっかり）</option>
+              <option value="999" ${ui.qaConfig.count === 999 ? 'selected' : ''}>該当する全問</option>
+            </select>
+          </div>
+
+          <button class="btn btn-primary" id="startQaBtn">演習をスタート</button>
+        </section>
+      `;
+    }
+
+    const s = ui.qaSession;
+    if (s.items.length === 0) {
+      return `
+        <section class="panel" style="text-align:center;padding:30px;">
+          <p class="muted" style="margin-bottom:14px;">この条件に該当する問題がありません（すべてクリア済みです！）。</p>
+          <button class="btn btn-primary" id="qaBackConfigBtn">条件選択へ戻る</button>
+        </section>
+      `;
+    }
+
+    if (s.finished) {
+      const rate = Math.round((s.correctCount / s.items.length) * 100);
+      return `
+        <section class="panel">
+          <h2 class="panel-title" style="margin-bottom:10px;">科目A 演習結果</h2>
+          <div style="margin-bottom:14px;">
+            <span class="score-big">${rate}%</span>
+            <span class="score-unit">（${s.correctCount} / ${s.items.length} 問正解）</span>
+          </div>
+          <p class="muted" style="margin-bottom:16px;">${rate >= 80 ? '素晴らしい正答率です！この調子で全分野80%以上をキープしましょう。' : '間違えた問題は自動で「苦手リスト」に追加されました。解説を復習して再挑戦しましょう！'}</p>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="qaRetryBtn">同じ条件でもう一度</button>
+            <button class="btn" id="qaBackConfigBtn">条件を変更する</button>
+            <button class="btn" id="qaGoHomeBtn">ダッシュボードへ</button>
+          </div>
+        </section>
+      `;
+    }
+
+    const q = s.items[s.index];
+    const isAnswered = s.selected !== null;
+    const isCorrect = s.selected === q.answer;
+    const isWeak = !!qRecs[q.id]?.wrongFlag;
+
+    return `
+      <section class="panel">
+        <div class="q-header">
+          <div>
+            <span class="badge badge-b">${esc(domainName(q.domain))}</span>
+            <span class="muted" style="margin-left:8px;">問題 ${s.index + 1} / ${s.items.length}</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sm ${isWeak ? 'btn-warning' : ''}" id="qaToggleWeakBtn">
+              ${isWeak ? '★ 苦手登録中' : '☆ 苦手に追加'}
+            </button>
+            <button class="btn btn-sm" id="qaBackConfigBtn">終了</button>
+          </div>
+        </div>
+
+        <div class="q-stem">${esc(q.q)}</div>
+
+        <div class="choices">
+          ${q.choices.map((ch, idx) => {
+            let cls = 'choice-btn';
+            if (isAnswered) {
+              if (idx === q.answer) cls += ' correct';
+              else if (idx === s.selected) cls += ' wrong';
+            }
+            return `
+              <button class="${cls}" data-qa-choice="${idx}" ${isAnswered ? 'disabled' : ''}>
+                <span class="choice-key">${CHOICE_LABELS[idx]}</span>
+                <span>${esc(ch)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        ${isAnswered ? `
+          <div class="explain-box ${isCorrect ? '' : 'is-wrong'}">
+            <div class="explain-title">${isCorrect ? '✅ 正解！' : `✕ 不正解（正解：${CHOICE_LABELS[q.answer]}）`}</div>
+            <div>${esc(q.explain)}</div>
+          </div>
+          <div class="btn-row" style="margin-top:14px;justify-content:space-between;">
+            ${isCorrect && !isWeak ? `<button class="btn btn-warning btn-sm" id="qaGuessWeakBtn">🤔 勘で正解（復習に残す）</button>` : '<span></span>'}
+            <button class="btn btn-primary" id="qaNextBtn">
+              ${s.index < s.items.length - 1 ? '次の問題へ →' : '結果を見る'}
+            </button>
+          </div>
+        ` : ''}
+      </section>
+    `;
+  }
+
+  function bindQAEvents() {
+    document.getElementById('qaModeSel')?.addEventListener('change', (e) => {
+      ui.qaConfig.mode = e.target.value;
+      render();
+    });
+    document.getElementById('qaDomainSel')?.addEventListener('change', (e) => {
+      ui.qaConfig.domain = e.target.value;
+    });
+    document.getElementById('qaCountSel')?.addEventListener('change', (e) => {
+      ui.qaConfig.count = Number(e.target.value);
+    });
+    document.getElementById('startQaBtn')?.addEventListener('click', () => {
+      const mode = document.getElementById('qaModeSel').value;
+      const domain = document.getElementById('qaDomainSel')?.value || 'all';
+      const count = Number(document.getElementById('qaCountSel').value);
+      startQASession({ mode, domain, count });
+      render();
+    });
+
+    document.querySelectorAll('[data-qa-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.qaChoice);
+        const s = ui.qaSession;
+        const q = s.items[s.index];
+        s.selected = idx;
+        const ok = idx === q.answer;
+        if (ok) s.correctCount++;
+        window.IPAStorage.recordAnswer(ui.course, q.id, ok);
+        render();
+      });
+    });
+
+    document.getElementById('qaNextBtn')?.addEventListener('click', () => {
+      const s = ui.qaSession;
+      if (s.index < s.items.length - 1) {
+        s.index++;
+        s.selected = null;
+      } else {
+        s.finished = true;
+      }
+      render();
+    });
+
+    document.getElementById('qaToggleWeakBtn')?.addEventListener('click', () => {
+      const q = ui.qaSession.items[ui.qaSession.index];
+      const flagged = window.IPAStorage.toggleWeak(ui.course, q.id);
+      showToast(flagged ? '苦手リストに追加しました' : '苦手リストから外しました');
+      render();
+    });
+
+    document.getElementById('qaGuessWeakBtn')?.addEventListener('click', () => {
+      const q = ui.qaSession.items[ui.qaSession.index];
+      window.IPAStorage.toggleWeak(ui.course, q.id);
+      showToast('「勘で正解」として苦手復習リストに残しました');
+      render();
+    });
+
+    document.getElementById('qaRetryBtn')?.addEventListener('click', () => {
+      startQASession(ui.qaConfig);
+      render();
+    });
+
+    document.getElementById('qaBackConfigBtn')?.addEventListener('click', () => {
+      ui.qaSession = null;
+      render();
+    });
+
+    document.getElementById('qaGoHomeBtn')?.addEventListener('click', () => {
+      ui.qaSession = null;
+      setView('home');
+    });
+  }
+
+  // =========================================================
+  // 科目B 長文ケーススタディ演習
+  // =========================================================
+  function startQBSession(weakOnly = false, startIndex = 0) {
+    const data = getCourseData();
+    const state = window.IPAStorage.load();
+    const qRecs = (state.courses[ui.course] && state.courses[ui.course].questions) || {};
+    let items = [...data.qb];
+    if (weakOnly) {
+      items = items.filter((q) => qRecs[q.id]?.wrongFlag);
+    }
+    items = items.map(shuffleQuestionChoices);
+    ui.qbSession = {
+      items,
+      index: Math.min(startIndex, Math.max(0, items.length - 1)),
+      selected: null,
+      correctCount: 0,
+      finished: false
+    };
+  }
+
+  function renderQB() {
+    const data = getCourseData();
+    const state = window.IPAStorage.load();
+    const qRecs = (state.courses[ui.course] && state.courses[ui.course].questions) || {};
+
+    if (!ui.qbSession) {
+      const weakCount = data.qb.filter((q) => qRecs[q.id]?.wrongFlag).length;
+      return `
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">科目B 長文ケーススタディ（全${data.qb.length}問）</h2>
+          </div>
+          <p class="muted" style="margin-bottom:14px;">実務で起こるセキュリティ事案を読み、担当者として最も適切な判断・対策を選ぶ実践演習です。</p>
+          <div class="btn-row" style="margin-bottom:16px;">
+            <button class="btn btn-primary" id="qbStartAllBtn">全${data.qb.length}ケースを順に解く</button>
+            <button class="btn btn-warning" id="qbStartWeakBtn" ${weakCount === 0 ? 'disabled' : ''}>苦手ケースのみ復習 (${weakCount})</button>
+          </div>
+
+          <div class="domain-list">
+            ${data.qb.map((c, i) => {
+              const rec = qRecs[c.id];
+              const badge = !rec || rec.attempts === 0
+                ? '<span class="badge badge-start">未演習</span>'
+                : rec.lastCorrect
+                  ? '<span class="badge badge-safe">正解済</span>'
+                  : '<span class="badge badge-danger">要復習</span>';
+              return `
+                <div class="domain-row" data-qb-jump="${i}">
+                  <div class="domain-row-top">
+                    <span class="domain-name">${esc(c.title)}</span>
+                    ${badge}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    const s = ui.qbSession;
+    if (s.items.length === 0) {
+      return `
+        <section class="panel" style="text-align:center;padding:30px;">
+          <p class="muted" style="margin-bottom:12px;">対象のケース問題はありません。</p>
+          <button class="btn btn-primary" id="qbBackBtn">ケース一覧へ戻る</button>
+        </section>
+      `;
+    }
+
+    if (s.finished) {
+      const rate = Math.round((s.correctCount / s.items.length) * 100);
+      return `
+        <section class="panel">
+          <h2 class="panel-title" style="margin-bottom:10px;">科目B ケース演習 完了</h2>
+          <div style="margin-bottom:14px;">
+            <span class="score-big">${rate}%</span>
+            <span class="score-unit">（${s.correctCount} / ${s.items.length} 問正解）</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="qbBackBtn">ケース一覧へ戻る</button>
+            <button class="btn" id="qbHomeBtn">ダッシュボードへ</button>
+          </div>
+        </section>
+      `;
+    }
+
+    const q = s.items[s.index];
+    const isAnswered = s.selected !== null;
+    const isCorrect = s.selected === q.answer;
+    const isWeak = !!qRecs[q.id]?.wrongFlag;
+
+    return `
+      <section class="panel">
+        <div class="q-header">
+          <div>
+            <span class="badge badge-b">科目B 実践ケース</span>
+            <span class="muted" style="margin-left:8px;">${s.index + 1} / ${s.items.length}</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sm ${isWeak ? 'btn-warning' : ''}" id="qbToggleWeakBtn">
+              ${isWeak ? '★ 苦手登録中' : '☆ 苦手に追加'}
+            </button>
+            <button class="btn btn-sm" id="qbBackBtn">一覧へ</button>
+          </div>
+        </div>
+
+        <div class="fold-split">
+          <div class="fold-pane-left sticky-pane">
+            <div class="case-box" style="margin-bottom:0;">
+              <div class="case-title">${esc(q.title)}</div>
+              <div>${esc(q.scenario)}</div>
+            </div>
+          </div>
+
+          <div class="fold-pane-right">
+            <div class="q-stem">${esc(q.q)}</div>
+
+            <div class="choices">
+              ${q.choices.map((ch, idx) => {
+                let cls = 'choice-btn';
+                if (isAnswered) {
+                  if (idx === q.answer) cls += ' correct';
+                  else if (idx === s.selected) cls += ' wrong';
+                }
+                return `
+                  <button class="${cls}" data-qb-choice="${idx}" ${isAnswered ? 'disabled' : ''}>
+                    <span class="choice-key">${CHOICE_LABELS[idx]}</span>
+                    <span>${esc(ch)}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            ${isAnswered ? `
+              <div class="explain-box ${isCorrect ? '' : 'is-wrong'}">
+                <div class="explain-title">${isCorrect ? '✅ 正解！' : `✕ 不正解（正解：${CHOICE_LABELS[q.answer]}）`}</div>
+                <div>${esc(q.explain)}</div>
+              </div>
+              <div class="btn-row" style="margin-top:14px;justify-content:flex-end;">
+                <button class="btn btn-primary" id="qbNextBtn">
+                  ${s.index < s.items.length - 1 ? '次のケースへ →' : '結果を見る'}
+                </button>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  function bindQBEvents() {
+    document.getElementById('qbStartAllBtn')?.addEventListener('click', () => {
+      startQBSession(false, 0);
+      render();
+    });
+    document.getElementById('qbStartWeakBtn')?.addEventListener('click', () => {
+      startQBSession(true, 0);
+      render();
+    });
+    document.querySelectorAll('[data-qb-jump]').forEach((el) => {
+      el.addEventListener('click', () => {
+        startQBSession(false, Number(el.dataset.qbJump));
+        render();
+      });
+    });
+    document.querySelectorAll('[data-qb-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.qbChoice);
+        const s = ui.qbSession;
+        const q = s.items[s.index];
+        s.selected = idx;
+        const ok = idx === q.answer;
+        if (ok) s.correctCount++;
+        window.IPAStorage.recordAnswer(ui.course, q.id, ok);
+        render();
+      });
+    });
+    document.getElementById('qbNextBtn')?.addEventListener('click', () => {
+      const s = ui.qbSession;
+      if (s.index < s.items.length - 1) {
+        s.index++;
+        s.selected = null;
+      } else {
+        s.finished = true;
+      }
+      render();
+    });
+    document.getElementById('qbToggleWeakBtn')?.addEventListener('click', () => {
+      const q = ui.qbSession.items[ui.qbSession.index];
+      const flagged = window.IPAStorage.toggleWeak(ui.course, q.id);
+      showToast(flagged ? '苦手リストに追加しました' : '苦手リストから外しました');
+      render();
+    });
+    document.getElementById('qbBackBtn')?.addEventListener('click', () => {
+      ui.qbSession = null;
+      render();
+    });
+    document.getElementById('qbHomeBtn')?.addEventListener('click', () => {
+      ui.qbSession = null;
+      setView('home');
+    });
+  }
+
+  // =========================================================
+  // 本番CBT模擬試験（60問/120分・ハーフ30問/60分）
+  // =========================================================
+  function stopMockTimer() {
+    if (ui.mockTimerId) {
+      clearInterval(ui.mockTimerId);
+      ui.mockTimerId = null;
+    }
+  }
+
+  function formatSec(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function startMock(mode) {
+    const data = getCourseData();
+    const isFull = mode === 'full';
+    const qaTarget = isFull ? 48 : 24;
+    const qbTarget = isFull ? 12 : 6;
+    const timeSec = isFull ? 120 * 60 : 60 * 60;
+
+    const state = window.IPAStorage.load();
+    const qRecs = (state.courses[ui.course] && state.courses[ui.course].questions) || {};
+    const pickPrioritizingUnseen = (list, n) => {
+      const unseen = shuffle(list.filter((q) => !qRecs[q.id] || qRecs[q.id].attempts === 0));
+      const seen = shuffle(list.filter((q) => qRecs[q.id] && qRecs[q.id].attempts > 0));
+      return [...unseen, ...seen].slice(0, Math.min(n, list.length)).map(shuffleQuestionChoices);
+    };
+
+    // 初見（未解答）問題を優先抽出しつつ、選択肢もシャッフル
+    const qaPicked = pickPrioritizingUnseen(data.qa, qaTarget);
+    const qbPicked = pickPrioritizingUnseen(data.qb, qbTarget);
+    const items = [
+      ...qaPicked.map((q) => ({ ...q, part: 'A' })),
+      ...qbPicked.map((q) => ({ ...q, part: 'B' }))
+    ];
+
+    ui.mockSession = {
+      mode,
+      modeLabel: isFull ? '本番フル模試（60問）' : 'ハーフ模試（30問）',
+      items,
+      answers: new Array(items.length).fill(null),
+      flags: new Array(items.length).fill(false),
+      index: 0,
+      remainingSec: timeSec,
+      finished: false,
+      result: null
+    };
+
+    stopMockTimer();
+    ui.mockTimerId = setInterval(() => {
+      if (!ui.mockSession || ui.mockSession.finished) {
+        stopMockTimer();
+        return;
+      }
+      ui.mockSession.remainingSec--;
+      const tEl = document.getElementById('mockTimerDisplay');
+      if (tEl) tEl.textContent = formatSec(Math.max(0, ui.mockSession.remainingSec));
+      if (ui.mockSession.remainingSec <= 0) {
+        finishMock();
+      }
+    }, 1000);
+
+    render();
+  }
+
+  function finishMock() {
+    stopMockTimer();
+    const m = ui.mockSession;
+    if (!m || m.finished) return;
+
+    let correct = 0;
+    let aTotal = 0, aCorrect = 0;
+    let bTotal = 0, bCorrect = 0;
+    const domainRes = {};
+
+    m.items.forEach((q, idx) => {
+      const chosen = m.answers[idx];
+      const ok = chosen === q.answer;
+      if (ok) correct++;
+      if (q.part === 'A') { aTotal++; if (ok) aCorrect++; }
+      else { bTotal++; if (ok) bCorrect++; }
+
+      if (!domainRes[q.domain]) domainRes[q.domain] = { total: 0, correct: 0 };
+      domainRes[q.domain].total++;
+      if (ok) domainRes[q.domain].correct++;
+
+      // 学習履歴へ反映（未解答・不正解は苦手フラグON）
+      window.IPAStorage.recordAnswer(ui.course, q.id, ok);
+    });
+
+    const rate = Math.round((correct / m.items.length) * 100);
+    const score1000 = Math.round((correct / m.items.length) * 1000);
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+    const result = {
+      date: dateStr,
+      mode: m.mode,
+      modeLabel: m.modeLabel,
+      total: m.items.length,
+      correct,
+      rate,
+      score1000,
+      aTotal, aCorrect,
+      bTotal, bCorrect,
+      domainRes,
+      passed: score1000 >= 600
+    };
+
+    window.IPAStorage.recordMock(ui.course, result);
+    m.finished = true;
+    m.result = result;
+    render();
+  }
+
+  function renderMock() {
+    if (!ui.mockSession) {
+      return `
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">本番CBT 模擬試験モード</h2>
+          </div>
+          <p class="muted" style="margin-bottom:16px;">
+            本番のCBT試験と同じく、<strong>途中で答え合わせをせず最後まで解き切って一括採点</strong>します。<br/>
+            「見直しフラグ」や「問題番号ジャンプ」も本番同様に利用できます。
+          </p>
+
+          <div class="grid-2" style="margin-bottom:16px;">
+            <div class="stat-box">
+              <div class="badge badge-safe" style="margin-bottom:6px;">本番完全準拠</div>
+              <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px;">フル模擬試験（60問 / 120分）</div>
+              <p class="muted" style="margin-bottom:12px;">科目A 48問 ＋ 科目B 12問。ここで安定して<strong>80%以上（800点以上）</strong>を取れれば合格確実ラインです。</p>
+              <button class="btn btn-primary" id="startFullMockBtn">フル模試を開始</button>
+            </div>
+            <div class="stat-box">
+              <div class="badge badge-b" style="margin-bottom:6px;">時短チェック</div>
+              <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px;">ハーフ模擬試験（30問 / 60分）</div>
+              <p class="muted" style="margin-bottom:12px;">科目A 24問 ＋ 科目B 6問。普段の実力測定やスキマ時間の模試練習に最適です。</p>
+              <button class="btn btn-primary" id="startHalfMockBtn">ハーフ模試を開始</button>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    const m = ui.mockSession;
+    if (m.finished && m.result) {
+      const r = m.result;
+      const verdictClass = r.rate >= 80 ? 'badge-safe' : r.score1000 >= 600 ? 'badge-likely' : 'badge-danger';
+      const verdictText = r.rate >= 80 ? '合格確実レベル！' : r.score1000 >= 600 ? '合格基準クリア（あと少しで安全圏）' : '不合格圏（弱点分野を復習しよう）';
+
+      return `
+        <section class="verdict-card">
+          <div class="verdict-top">
+            <div>
+              <div class="muted">${esc(r.modeLabel)} 採点結果</div>
+              <div>
+                <span class="score-big">${r.score1000}</span>
+                <span class="score-unit"> / 1000点（正答率 ${r.rate}%：${r.correct}/${r.total}問）</span>
+              </div>
+            </div>
+            <span class="badge ${verdictClass}">${verdictText}</span>
+          </div>
+          <div class="grid-2" style="margin-top:14px;">
+            <div class="stat-box">
+              <div class="stat-label">科目A（知識4択）</div>
+              <div class="stat-value">${Math.round((r.aCorrect / r.aTotal) * 100)}%</div>
+              <div class="stat-sub">${r.aCorrect} / ${r.aTotal} 問正解</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">科目B（実践ケース）</div>
+              <div class="stat-value">${Math.round((r.bCorrect / r.bTotal) * 100)}%</div>
+              <div class="stat-sub">${r.bCorrect} / ${r.bTotal} 問正解</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h3 class="panel-title" style="margin-bottom:10px;">分野別スコア</h3>
+          <div class="domain-list" style="margin-bottom:16px;">
+            ${Object.entries(r.domainRes).map(([dId, d]) => {
+              const pct = Math.round((d.correct / d.total) * 100);
+              const cls = pct >= 80 ? 'good' : pct >= 65 ? 'warn' : 'bad';
+              return `
+                <div class="domain-row" style="cursor:default;">
+                  <div class="domain-row-top">
+                    <span class="domain-name">${esc(domainName(dId))}</span>
+                    <span><strong>${pct}%</strong>（${d.correct}/${d.total}）</span>
+                  </div>
+                  <div class="progress-track" style="height:8px;">
+                    <div class="progress-fill ${cls}" style="width:${pct}%"></div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <h3 class="panel-title" style="margin-bottom:10px;">間違えた問題の振り返り</h3>
+          <div class="domain-list" style="margin-bottom:16px;">
+            ${m.items.map((q, idx) => {
+              const chosen = m.answers[idx];
+              if (chosen === q.answer) return '';
+              return `
+                <div class="explain-box is-wrong" style="margin-top:0;">
+                  <div class="explain-title">問${idx + 1} [${esc(domainName(q.domain))}] — あなたの解答：${chosen === null ? '未解答' : CHOICE_LABELS[chosen]} ／ 正解：${CHOICE_LABELS[q.answer]}</div>
+                  <div style="font-weight:600;margin-bottom:6px;">${esc(q.title ? q.title + '：' : '')}${esc(q.q)}</div>
+                  <div style="color:var(--success);margin-bottom:4px;">正解：${CHOICE_LABELS[q.answer]}. ${esc(q.choices[q.answer])}</div>
+                  <div class="muted">${esc(q.explain)}</div>
+                </div>
+              `;
+            }).join('') || '<p style="color:var(--success);font-weight:700;">全問正解です！完璧です！</p>'}
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-primary" id="mockResetBtn">模試トップへ戻る</button>
+            <button class="btn" id="mockGoHomeBtn">ダッシュボードへ</button>
+          </div>
+        </section>
+      `;
+    }
+
+    const q = m.items[m.index];
+    const answeredCount = m.answers.filter((x) => x !== null).length;
+
+    return `
+      <section class="panel">
+        <div class="mock-topbar">
+          <div>
+            <strong>${esc(m.modeLabel)}</strong>
+            <span class="muted" style="margin-left:8px;">解答済 ${answeredCount} / ${m.items.length}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="timer-pill">⏱ <span id="mockTimerDisplay">${formatSec(m.remainingSec)}</span></span>
+            <button class="btn btn-danger btn-sm" id="mockSubmitBtn">採点して終了</button>
+          </div>
+        </div>
+
+        <div class="mock-layout">
+          <div>
+            <div class="q-header">
+              <div>
+                <span class="badge badge-b">問${m.index + 1} / ${m.items.length}（科目${q.part}）</span>
+                <span class="muted" style="margin-left:6px;">${esc(domainName(q.domain))}</span>
+              </div>
+              <button class="btn btn-sm ${m.flags[m.index] ? 'btn-warning' : ''}" id="mockFlagBtn">
+                ${m.flags[m.index] ? '🚩 見直しフラグON' : '🏳 あとで見直す'}
+              </button>
+            </div>
+
+            ${q.scenario ? `
+              <div class="case-box">
+                <div class="case-title">${esc(q.title)}</div>
+                <div>${esc(q.scenario)}</div>
+              </div>
+            ` : ''}
+
+            <div class="q-stem">${esc(q.q)}</div>
+
+            <div class="choices">
+              ${q.choices.map((ch, idx) => `
+                <button class="choice-btn ${m.answers[m.index] === idx ? 'selected' : ''}" data-mock-choice="${idx}">
+                  <span class="choice-key">${CHOICE_LABELS[idx]}</span>
+                  <span>${esc(ch)}</span>
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="btn-row" style="justify-content:space-between;margin-top:16px;">
+              <button class="btn" id="mockPrevBtn" ${m.index === 0 ? 'disabled' : ''}>← 前の問題</button>
+              <button class="btn btn-primary" id="mockNextBtn" ${m.index >= m.items.length - 1 ? 'disabled' : ''}>次の問題 →</button>
+            </div>
+          </div>
+
+          <aside class="mock-sidebar">
+            <div style="font-weight:700;font-size:0.88rem;margin-bottom:4px;">CBT 問題一覧</div>
+            <div class="muted" style="font-size:0.76rem;margin-bottom:8px;">青＝解答済 ／ 黄点＝見直しフラグ</div>
+            <div class="q-grid">
+              ${m.items.map((_, idx) => {
+                let cls = 'q-grid-btn';
+                if (m.answers[idx] !== null) cls += ' answered';
+                if (idx === m.index) cls += ' current';
+                if (m.flags[idx]) cls += ' flagged';
+                return `<button class="${cls}" data-mock-jump="${idx}">${idx + 1}</button>`;
+              }).join('')}
+            </div>
+          </aside>
+        </div>
+      </section>
+    `;
+  }
+
+  function bindMockEvents() {
+    document.getElementById('startFullMockBtn')?.addEventListener('click', () => startMock('full'));
+    document.getElementById('startHalfMockBtn')?.addEventListener('click', () => startMock('half'));
+
+    document.querySelectorAll('[data-mock-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ui.mockSession.answers[ui.mockSession.index] = Number(btn.dataset.mockChoice);
+        render();
+      });
+    });
+
+    document.getElementById('mockFlagBtn')?.addEventListener('click', () => {
+      ui.mockSession.flags[ui.mockSession.index] = !ui.mockSession.flags[ui.mockSession.index];
+      render();
+    });
+
+    document.getElementById('mockPrevBtn')?.addEventListener('click', () => {
+      if (ui.mockSession.index > 0) {
+        ui.mockSession.index--;
+        render();
+      }
+    });
+
+    document.getElementById('mockNextBtn')?.addEventListener('click', () => {
+      if (ui.mockSession.index < ui.mockSession.items.length - 1) {
+        ui.mockSession.index++;
+        render();
+      }
+    });
+
+    document.querySelectorAll('[data-mock-jump]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ui.mockSession.index = Number(btn.dataset.mockJump);
+        render();
+      });
+    });
+
+    document.getElementById('mockSubmitBtn')?.addEventListener('click', () => {
+      const unanswered = ui.mockSession.answers.filter((x) => x === null).length;
+      const msg = unanswered > 0
+        ? `まだ未解答の問題が ${unanswered} 問あります。このまま採点して終了しますか？`
+        : 'すべての問題に解答済みです。採点して終了しますか？';
+      if (confirm(msg)) finishMock();
+    });
+
+    document.getElementById('mockResetBtn')?.addEventListener('click', () => {
+      ui.mockSession = null;
+      render();
+    });
+
+    document.getElementById('mockGoHomeBtn')?.addEventListener('click', () => {
+      ui.mockSession = null;
+      setView('home');
+    });
+  }
+
+  // =========================================================
+  // データ管理・バックアップ
+  // =========================================================
+  function renderSettings() {
+    const json = window.IPAStorage.exportJSON();
+    return `
+      <section class="panel">
+        <h2 class="panel-title" style="margin-bottom:8px;">学習データのバックアップ・復元</h2>
+        <p class="muted" style="margin-bottom:12px;">学習履歴はこの端末のブラウザ（localStorage）に自動保存されています。別端末へ移行する場合は下のJSONデータをコピーして復元できます。</p>
+        <textarea class="json-box" id="backupJsonBox">${esc(json)}</textarea>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="copyJsonBtn">📋 JSONをコピー</button>
+          <button class="btn btn-success" id="importJsonBtn">📥 テキストから復元</button>
+          <button class="btn btn-danger" id="resetDataBtn">🗑 学習履歴を初期化</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2 class="panel-title" style="margin-bottom:8px;">スマホでアプリのように使う（PWA）</h2>
+        <p class="muted">
+          iPhone（Safari）なら共有ボタン →「ホーム画面に追加」、Android（Chrome）ならメニュー →「アプリをインストール」で、ホーム画面から全画面アプリとして起動できます。
+        </p>
+      </section>
+    `;
+  }
+
+  function bindSettingsEvents() {
+    document.getElementById('copyJsonBtn')?.addEventListener('click', async () => {
+      const text = document.getElementById('backupJsonBox').value;
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('バックアップJSONをコピーしました');
+      } catch {
+        showToast('テキスト欄から手動でコピーしてください');
+      }
+    });
+    document.getElementById('importJsonBtn')?.addEventListener('click', () => {
+      const text = document.getElementById('backupJsonBox').value;
+      try {
+        window.IPAStorage.importJSON(text);
+        showToast('学習データを復元しました！');
+        render();
+      } catch (e) {
+        alert('復元に失敗しました：' + e.message);
+      }
+    });
+    document.getElementById('resetDataBtn')?.addEventListener('click', () => {
+      if (confirm('すべての学習履歴・苦手リスト・模擬試験結果を初期化しますか？')) {
+        window.IPAStorage.resetAll();
+        showToast('学習履歴を初期化しました');
+        render();
+      }
+    });
+  }
+
+  // =========================================================
+  // 初期化・グローバルイベント
+  // =========================================================
+  function init() {
+    document.querySelectorAll('.course-pill').forEach((btn) => {
+      btn.addEventListener('click', () => setCourse(btn.dataset.course));
+    });
+    document.querySelectorAll('.nav-btn, .bnav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setView(btn.dataset.view));
+    });
+
+    // 単語帳キーボードショートカット
+    document.addEventListener('keydown', (e) => {
+      if (ui.view !== 'cards' || getCourseMeta().status !== 'active') return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        ui.cardFlipped = !ui.cardFlipped;
+        render();
+      } else if (e.key === '1') {
+        rateCurrentCard('again');
+      } else if (e.key === '2') {
+        rateCurrentCard('fuzzy');
+      } else if (e.key === '3') {
+        rateCurrentCard('mastered');
+      }
+    });
+
+    // Service Worker 登録
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    syncNavUI();
+    render();
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();
