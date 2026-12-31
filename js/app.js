@@ -835,20 +835,9 @@
                 <span class="badge ${statusMap[cardStatus][1]}">${statusMap[cardStatus][0]}</span>
               </div>
 
-              ${!ui.cardFlipped ? `
-                <div>
-                  <div class="card-term">${esc(card.term)}</div>
-                  <div class="card-reading">${esc(card.reading)}</div>
-                </div>
-                <div class="card-tap-hint">タップ（または Space キー）で解説を表示</div>
-              ` : `
-                <div>
-                  <div style="font-size:1.18rem;font-weight:800;color:var(--primary);margin-top:12px;">${esc(card.term)}</div>
-                  <div class="muted" style="font-size:0.8rem;">${esc(card.reading)}</div>
-                  ${renderTermRichBlocks(card)}
-                </div>
-                <div class="card-tap-hint">下のボタンで定着度を記録してください（1 / 2 / 3 キー対応）</div>
-              `}
+              <div id="flashcardBody">
+                ${renderFlashcardBody(card)}
+              </div>
             </div>
           </div>
 
@@ -865,6 +854,45 @@
         `}
       </section>
     `;
+  }
+
+  function renderFlashcardBody(card) {
+    if (!ui.cardFlipped) {
+      return `
+        <div>
+          <div class="card-term">${esc(card.term)}</div>
+          <div class="card-reading">${esc(card.reading)}</div>
+        </div>
+        <div class="card-tap-hint">タップ（または Space キー）で解説を表示</div>
+      `;
+    }
+    return `
+      <div>
+        <div style="font-size:1.18rem;font-weight:800;color:var(--primary);margin-top:12px;">${esc(card.term)}</div>
+        <div class="muted" style="font-size:0.8rem;">${esc(card.reading)}</div>
+        ${renderTermRichBlocks(card)}
+      </div>
+      <div class="card-tap-hint">下のボタンで定着度を記録してください（1 / 2 / 3 キー対応）</div>
+    `;
+  }
+
+  function flipCardInPlace() {
+    const card = ui.cardDeck[ui.cardIndex];
+    const cardEl = document.getElementById('flashcardEl');
+    const bodyEl = document.getElementById('flashcardBody');
+    if (!card || !cardEl || !bodyEl) {
+      render();
+      return;
+    }
+    ui.cardFlipped = !ui.cardFlipped;
+    cardEl.classList.toggle('flipped', ui.cardFlipped);
+    bodyEl.innerHTML = renderFlashcardBody(card);
+    bodyEl.querySelectorAll('[data-jump-term]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openLookupWithTerm(btn.dataset.jumpTerm);
+      });
+    });
   }
 
   function rateCurrentCard(status) {
@@ -920,8 +948,7 @@
       if (e.target.closest('[data-jump-term], mark.user-hl, .hl-manage-bar')) return;
       const sel = window.getSelection();
       if (sel && !sel.isCollapsed) return;
-      ui.cardFlipped = !ui.cardFlipped;
-      render();
+      flipCardInPlace();
     });
     document.querySelectorAll('#flashcardEl [data-jump-term]').forEach((btn) => {
       btn.addEventListener('click', (e) => {
@@ -2407,8 +2434,7 @@
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        ui.cardFlipped = !ui.cardFlipped;
-        render();
+        flipCardInPlace();
       } else if (e.key === '1') {
         rateCurrentCard('again');
       } else if (e.key === '2') {

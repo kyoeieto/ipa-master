@@ -24,6 +24,7 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html, body {
@@ -510,7 +511,7 @@ select.input-select {
   position: relative;
   min-height: 270px;
   border-radius: var(--radius);
-  background: linear-gradient(145deg, #162238, #111a2c);
+  background: #141e30;
   border: 1px solid var(--border);
   padding: 24px 20px;
   display: flex;
@@ -518,7 +519,7 @@ select.input-select {
   justify-content: space-between;
   cursor: pointer;
   box-shadow: var(--shadow);
-  transition: transform 0.15s, border-color 0.2s;
+  transition: border-color 0.15s;
 }
 
 .flashcard:hover {
@@ -527,7 +528,7 @@ select.input-select {
 
 .flashcard.flipped {
   border-color: var(--success);
-  background: linear-gradient(145deg, #122634, #0f1c2e);
+  background: #141e30;
 }
 
 .card-term {
