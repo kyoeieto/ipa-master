@@ -4,6 +4,7 @@
     sg: {
       terms: [
         ...(window.SG_TERMS || []),
+        ...(window.SG_TERMS_SOLO || []),
         ...(window.SG_TERMS_INDEX1 || []),
         ...(window.SG_TERMS_INDEX2 || [])
       ],
@@ -708,7 +709,10 @@
   // 単語帳（フラッシュカード）
   // =========================================================
   function isSummaryCard(t) {
-    return /^t(11[5-9]|1[2-9]\d)$/.test(t.id);
+    const m = /^t(\d+)$/.exec(t.id);
+    if (!m) return false;
+    const n = Number(m[1]);
+    return n >= 115 && n <= 152;
   }
 
   function rebuildCardDeck(doShuffle = false) {
