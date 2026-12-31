@@ -477,6 +477,19 @@ button {
   margin-bottom: 14px;
 }
 
+.filter-compact-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.filter-toggle-btn {
+  flex: 1;
+  justify-content: space-between;
+  text-align: left;
+}
+
 select.input-select {
   background: var(--bg-elev);
   color: var(--text);

@@ -28,6 +28,7 @@
     view: 'home',
     // 単語帳状態
     cardFilter: { domain: 'all', status: 'all', rank: 'all', kind: 'all' },
+    cardFilterOpen: false,
     cardDeck: [],
     cardIndex: 0,
     cardFlipped: false,
@@ -243,10 +244,10 @@
 
     return `
       <div class="deep-block deep-acronym">
-        <div class="deep-block-title">🔤 略称・もとの英語と単語の意味</div>
+        <div class="deep-block-title">🔤 略称・英語</div>
         ${matched.slice(0, 6).map((m) => `
           <div class="acronym-row">
-            <span class="acronym-abbr">${esc(m.abbr)}</span> ＝ <span class="acronym-full">${esc(m.full)}</span>
+            <span class="acronym-abbr">${esc(m.abbr)}${m.ja ? `（${esc(m.ja)}）` : ''}</span> ＝ <span class="acronym-full">${esc(m.full)}</span>
             <span class="acronym-words">${esc(m.words)}</span>
           </div>
         `).join('')}
@@ -281,20 +282,20 @@
         <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
           ${acronymHtml}
           <div class="deep-block deep-intuition">
-            <div class="deep-block-title">💡 直感イメージ（要するにこういうこと）</div>
+            <div class="deep-block-title">💡 直感イメージ</div>
             <div>${renderWithHighlights(deep.intuition, card.id)}</div>
           </div>
           <div class="deep-block deep-theory">
-            <div class="deep-block-title">📘 理論・仕組み（正確な定義）</div>
+            <div class="deep-block-title">📘 理論・仕組み</div>
             <div>${renderWithHighlights(deep.theory, card.id)}</div>
           </div>
           <div class="deep-block deep-around">
-            <div class="deep-block-title">🔗 周辺知識・似ている用語との違い</div>
+            <div class="deep-block-title">🔗 周辺知識</div>
             <div>${renderWithHighlights(deep.around, card.id)}</div>
             ${chipsHtml}
           </div>
           <div class="deep-block deep-tip">
-            <div class="deep-block-title">🎯 試験でのひっかけ・出題ポイント</div>
+            <div class="deep-block-title">🎯 試験ポイント</div>
             <div>${renderWithHighlights(card.tip, card.id)}</div>
           </div>
           ${renderHighlightManager(card.id)}
@@ -306,16 +307,16 @@
       <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
         ${acronymHtml}
         <div class="deep-block deep-theory">
-          <div class="deep-block-title">📘 解説・定義</div>
+          <div class="deep-block-title">📘 解説</div>
           <div>${renderWithHighlights(card.meaning, card.id)}</div>
         </div>
         <div class="deep-block deep-tip">
-          <div class="deep-block-title">🎯 試験での出題ポイント</div>
+          <div class="deep-block-title">🎯 試験ポイント</div>
           <div>${renderWithHighlights(card.tip, card.id)}</div>
         </div>
         ${relatedTerms.length > 0 ? `
           <div class="deep-block deep-around">
-            <div class="deep-block-title">🔗 同じ分野の関連用語（タップで調べる）</div>
+            <div class="deep-block-title">🔗 関連用語</div>
             ${chipsHtml}
           </div>
         ` : ''}
@@ -748,38 +749,57 @@
       mastered: ['覚えた', 'badge-safe']
     };
 
+    const filterSummaryParts = [];
+    if (ui.cardFilter.domain !== 'all') filterSummaryParts.push(domainName(ui.cardFilter.domain));
+    if (ui.cardFilter.status !== 'all') {
+      const stLabels = { todo: '未習得', again: 'もう一度', fuzzy: 'あいまい', mastered: '覚えた' };
+      filterSummaryParts.push(stLabels[ui.cardFilter.status] || ui.cardFilter.status);
+    }
+    if (ui.cardFilter.rank !== 'all') filterSummaryParts.push(`重要度${ui.cardFilter.rank}`);
+    if (ui.cardFilter.kind === 'basic') filterSummaryParts.push('基本のみ');
+    if (ui.cardFilter.kind === 'summary') filterSummaryParts.push('体系まとめ');
+    const filterSummary = filterSummaryParts.length > 0 ? filterSummaryParts.join(' / ') : '全分野・すべて';
+
     return `
       <section class="panel">
-        <div class="panel-header">
+        <div class="panel-header" style="margin-bottom:8px;">
           <h2 class="panel-title">重要用語 暗記カード</h2>
           <span class="muted">${ui.cardDeck.length > 0 ? `${ui.cardIndex + 1} / ${ui.cardDeck.length} 語` : '0 語'}</span>
         </div>
 
-        <div class="filter-bar">
-          <select class="input-select" id="cardDomainSel">
-            <option value="all">全分野</option>
-            ${termDomains.map((d) => `<option value="${esc(d.id)}" ${ui.cardFilter.domain === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
-          </select>
-          <select class="input-select" id="cardStatusSel">
-            <option value="all" ${ui.cardFilter.status === 'all' ? 'selected' : ''}>すべての状態</option>
-            <option value="todo" ${ui.cardFilter.status === 'todo' ? 'selected' : ''}>未習得のみ</option>
-            <option value="again" ${ui.cardFilter.status === 'again' ? 'selected' : ''}>「もう一度」のみ</option>
-            <option value="fuzzy" ${ui.cardFilter.status === 'fuzzy' ? 'selected' : ''}>「あいまい」のみ</option>
-            <option value="mastered" ${ui.cardFilter.status === 'mastered' ? 'selected' : ''}>「覚えた」のみ</option>
-          </select>
-          <select class="input-select" id="cardRankSel">
-            <option value="all" ${ui.cardFilter.rank === 'all' ? 'selected' : ''}>重要度：すべて</option>
-            <option value="S" ${ui.cardFilter.rank === 'S' ? 'selected' : ''}>重要度 S（超頻出）</option>
-            <option value="A" ${ui.cardFilter.rank === 'A' ? 'selected' : ''}>重要度 A（頻出）</option>
-            <option value="B" ${ui.cardFilter.rank === 'B' ? 'selected' : ''}>重要度 B（押さえ）</option>
-          </select>
-          <select class="input-select" id="cardKindSel">
-            <option value="all" ${ui.cardFilter.kind === 'all' ? 'selected' : ''}>種類：すべて</option>
-            <option value="basic" ${ui.cardFilter.kind === 'basic' ? 'selected' : ''}>基本カードのみ</option>
-            <option value="summary" ${ui.cardFilter.kind === 'summary' ? 'selected' : ''}>📚 体系まとめのみ</option>
-          </select>
-          <button class="btn btn-sm" id="cardShuffleBtn">🔀 シャッフル</button>
+        <div class="filter-compact-bar">
+          <button type="button" class="btn btn-sm filter-toggle-btn" id="cardFilterToggleBtn">
+            ⚙️ 絞り込み：<span style="color:var(--primary);">${esc(filterSummary)}</span> ${ui.cardFilterOpen ? '▴' : '▾'}
+          </button>
+          <button type="button" class="btn btn-sm" id="cardShuffleBtn">🔀</button>
         </div>
+
+        ${ui.cardFilterOpen ? `
+          <div class="filter-bar" style="margin-top:8px;">
+            <select class="input-select" id="cardDomainSel">
+              <option value="all">全分野</option>
+              ${termDomains.map((d) => `<option value="${esc(d.id)}" ${ui.cardFilter.domain === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
+            </select>
+            <select class="input-select" id="cardStatusSel">
+              <option value="all" ${ui.cardFilter.status === 'all' ? 'selected' : ''}>すべての状態</option>
+              <option value="todo" ${ui.cardFilter.status === 'todo' ? 'selected' : ''}>未習得のみ</option>
+              <option value="again" ${ui.cardFilter.status === 'again' ? 'selected' : ''}>「もう一度」のみ</option>
+              <option value="fuzzy" ${ui.cardFilter.status === 'fuzzy' ? 'selected' : ''}>「あいまい」のみ</option>
+              <option value="mastered" ${ui.cardFilter.status === 'mastered' ? 'selected' : ''}>「覚えた」のみ</option>
+            </select>
+            <select class="input-select" id="cardRankSel">
+              <option value="all" ${ui.cardFilter.rank === 'all' ? 'selected' : ''}>重要度：すべて</option>
+              <option value="S" ${ui.cardFilter.rank === 'S' ? 'selected' : ''}>重要度 S（超頻出）</option>
+              <option value="A" ${ui.cardFilter.rank === 'A' ? 'selected' : ''}>重要度 A（頻出）</option>
+              <option value="B" ${ui.cardFilter.rank === 'B' ? 'selected' : ''}>重要度 B（押さえ）</option>
+            </select>
+            <select class="input-select" id="cardKindSel">
+              <option value="all" ${ui.cardFilter.kind === 'all' ? 'selected' : ''}>種類：すべて</option>
+              <option value="basic" ${ui.cardFilter.kind === 'basic' ? 'selected' : ''}>基本カードのみ</option>
+              <option value="summary" ${ui.cardFilter.kind === 'summary' ? 'selected' : ''}>📚 体系まとめのみ</option>
+            </select>
+          </div>
+        ` : ''}
 
         ${!card ? `
           <div style="text-align:center;padding:36px 12px;">
@@ -845,6 +865,10 @@
   }
 
   function bindCardEvents() {
+    document.getElementById('cardFilterToggleBtn')?.addEventListener('click', () => {
+      ui.cardFilterOpen = !ui.cardFilterOpen;
+      render();
+    });
     document.getElementById('cardDomainSel')?.addEventListener('change', (e) => {
       ui.cardFilter.domain = e.target.value;
       rebuildCardDeck(false);
