@@ -32,7 +32,7 @@ window.IPA_COURSES = {
     shortName: '基本情報 (FE)',
     status: 'active',
     targetSchedule: '3ヶ月後目標',
-    summary: 'SGのセキュリティ・マネジメント知識を土台に、テキスト索引（p.805〜815）からSG重複を除いた新規・深掘り用語を収録したコースです。',
+    summary: 'SG重複を除いたFEテキスト索引（p.805〜815）を「1語＝1カード（願望→手段）」で収録したコースです（単独250語＋体系まとめ77枚）。',
     examFormat: {
       totalTimeMin: 190,
       subjectACount: 60,

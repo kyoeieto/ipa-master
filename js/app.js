@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v49';
+  const APP_VERSION = 'v50';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -37,6 +37,10 @@
     },
     fe: {
       terms: [
+        ...(window.FE_SOLO_ARCH || []),
+        ...(window.FE_SOLO_OS_ALGO || []),
+        ...(window.FE_SOLO_TECH || []),
+        ...(window.FE_SOLO_MGMT || []),
         ...(window.FE_TERMS_ARCH || []),
         ...(window.FE_TERMS_ALGO || []),
         ...(window.FE_TERMS_TECH || []),
@@ -299,7 +303,7 @@
     if (dict.length === 0) return { topHtml: '', bottomHtml: '' };
     const deep = card.deep || (getCourseData().termsDeep && getCourseData().termsDeep[card.id]) || null;
     const headText = `${card.term || ''} ${card.reading || ''}`;
-    const bodyText = `${card.meaning || ''} ${card.tip || ''} ${deep ? (deep.intuition + ' ' + deep.theory + ' ' + deep.around) : ''}`;
+    const bodyText = `${card.meaning || ''} ${card.tip || ''} ${card.wish || ''} ${card.means || ''} ${card.mechanism || ''} ${card.diff || ''} ${deep ? (deep.intuition + ' ' + deep.theory + ' ' + deep.around) : ''}`;
 
     const matchIn = (text, abbr) => {
       const isAscii = /^[A-Za-z0-9-]+$/.test(abbr);
@@ -373,9 +377,13 @@
       </div>
     ` : '';
 
-    // 重要度Sカード（SG）は「1.目的と役割（願望→手段）→ 表の英語の意味 → 図解 → 2.具体的な仕組み → 3.似た技術との違い → 解説内の略称」
-    const sStudy = (window.SG_TERMS_S_STUDY && window.SG_TERMS_S_STUDY[card.id]) || null;
-    if (ui.course === 'sg' && card.rank === 'S') {
+    // 因果ストーリー型カード（SG重要度S ＋ FE単独カードなど wish/means を持つカード共通）
+    // 表示順：「1.目的と役割（願望→手段）→ 表の英語の意味 → 図解 → 2.具体的な仕組み（ある場合）→ 3.似た技術との違い → 解説内の略称」
+    const inlineCausal = (card.wish && card.means)
+      ? { kind: card.kind || 'defense', wish: card.wish, means: card.means, mechanism: card.mechanism || '', diff: card.diff || card.tip || '' }
+      : null;
+    const sStudy = inlineCausal || (window.SG_TERMS_S_STUDY && window.SG_TERMS_S_STUDY[card.id]) || null;
+    if (inlineCausal || (ui.course === 'sg' && card.rank === 'S')) {
       const isAttack = !!(sStudy && sStudy.kind === 'attack');
       const step1Title = isAttack ? '1. 😈 狙いと手口（何のために・どう攻撃するか）' : '1. 🎯 目的と役割（願望 → 手段）';
       const step2Title = isAttack ? '2. 🛡️ 仕組みと対策' : '2. ⚙️ 具体的な仕組み';
@@ -388,6 +396,7 @@
       ` : `<div>${renderWithHighlights(deep ? deep.intuition : card.meaning, card.id)}</div>`;
       const step2Text = sStudy ? sStudy.mechanism : (deep ? deep.theory : card.meaning);
       const step3Text = sStudy ? sStudy.diff : (deep ? `${deep.around} ${card.tip || ''}`.trim() : (card.tip || ''));
+      const diffLabel = step2Text ? '3. 🔀 似た技術との違い・ひっかけ' : '2. 🔀 似た技術との違い・ひっかけ';
 
       return `
         <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
@@ -397,15 +406,19 @@
           </div>
           ${topAcronymHtml}
           ${diagramHtml}
-          <div class="deep-block deep-step2">
-            <div class="deep-block-title">${step2Title}</div>
-            <div>${renderWithHighlights(step2Text, card.id)}</div>
-          </div>
-          <div class="deep-block deep-step3">
-            <div class="deep-block-title">3. 🔀 似た技術との違い・ひっかけ</div>
-            <div>${renderWithHighlights(step3Text, card.id)}</div>
-            ${chipsHtml}
-          </div>
+          ${step2Text ? `
+            <div class="deep-block deep-step2">
+              <div class="deep-block-title">${step2Title}</div>
+              <div>${renderWithHighlights(step2Text, card.id)}</div>
+            </div>
+          ` : ''}
+          ${step3Text ? `
+            <div class="deep-block deep-step3">
+              <div class="deep-block-title">${diffLabel}</div>
+              <div>${renderWithHighlights(step3Text, card.id)}</div>
+              ${chipsHtml}
+            </div>
+          ` : ''}
           ${bottomAcronymHtml}
           ${renderHighlightManager(card.id)}
         </div>
@@ -801,7 +814,7 @@
       <!-- シラバス全分野の習得状況 -->
       <section class="panel">
         <div class="panel-header">
-          <h2 class="panel-title">シラバス全8分野の習得状況</h2>
+          <h2 class="panel-title">シラバス全${course.domains.length}分野の習得状況</h2>
           <span class="muted">分野をタップして演習へ</span>
         </div>
         <div class="domain-list domain-grid-fold">
@@ -902,6 +915,9 @@
   // 単語帳（フラッシュカード）
   // =========================================================
   function isSummaryCard(t) {
+    if (t.isSummary) return true;
+    // 旧FEまとめカード（fe001〜fe199）は体系まとめ扱い（単独カードは fes001〜）
+    if (/^fe\d{3}$/.test(t.id)) return true;
     const m = /^t(\d+)$/.exec(t.id);
     if (!m) return false;
     const n = Number(m[1]);
@@ -1135,8 +1151,8 @@
         courseName: course.name,
         term: card.term,
         reading: card.reading || '',
-        meaning: card.meaning || '',
-        tip: card.tip || '',
+        meaning: card.meaning || card.means || '',
+        tip: card.tip || card.diff || '',
         question: q,
         history
       });
@@ -2891,7 +2907,7 @@
       const hits = terms.filter((t) => {
         const deep = t.deep || (data.termsDeep && data.termsDeep[t.id]) || null;
         const deepText = deep ? `${deep.intuition} ${deep.theory} ${deep.around}` : '';
-        return `${t.term} ${t.reading} ${t.meaning} ${t.tip} ${deepText}`.toLowerCase().includes(qLower);
+        return `${t.term} ${t.reading} ${t.meaning || ''} ${t.tip || ''} ${t.wish || ''} ${t.means || ''} ${t.mechanism || ''} ${t.diff || ''} ${deepText}`.toLowerCase().includes(qLower);
       }).sort((a, b) => {
         const aTerm = a.term.toLowerCase();
         const bTerm = b.term.toLowerCase();
@@ -2920,7 +2936,7 @@
             <div class="lookup-item" data-lookup-term="${esc(t.id)}">
               <div style="min-width:0;">
                 <div style="font-weight:700;font-size:0.92rem;">${esc(t.term)}</div>
-                <div class="muted" style="font-size:0.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(t.meaning)}</div>
+                <div class="muted" style="font-size:0.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(t.meaning || t.means || t.wish || '')}</div>
               </div>
               <span class="badge badge-b">${esc(domainName(t.domain))}</span>
             </div>
