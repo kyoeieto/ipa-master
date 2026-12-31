@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v44';
+  const APP_VERSION = 'v45';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -244,6 +244,21 @@
     };
   }
 
+  async function forceUpdateApp() {
+    showToast('最新版へ更新しています…');
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch {}
+    location.reload();
+  }
+
   function showToast(msg) {
     const el = document.getElementById('toast');
     if (!el) return;
@@ -481,7 +496,14 @@
     }
     ui.view = view;
     const verEl = document.getElementById('brandVer');
-    if (verEl) verEl.textContent = APP_VERSION;
+    if (verEl) {
+      verEl.textContent = APP_VERSION;
+      verEl.title = 'クリックで最新版へ強制更新';
+      verEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        forceUpdateApp();
+      });
+    }
     syncNavUI();
     render();
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -506,7 +528,14 @@
       if (['recall', 'keypoints'].includes(ui.view)) ui.view = 'home';
     }
     const verEl = document.getElementById('brandVer');
-    if (verEl) verEl.textContent = APP_VERSION;
+    if (verEl) {
+      verEl.textContent = APP_VERSION;
+      verEl.title = 'クリックで最新版へ強制更新';
+      verEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        forceUpdateApp();
+      });
+    }
     syncNavUI();
     render();
   }
@@ -2739,19 +2768,7 @@
         alert('復元に失敗しました：' + e.message);
       }
     });
-    document.getElementById('forceUpdateAppBtn')?.addEventListener('click', async () => {
-      try {
-        if ('caches' in window) {
-          const keys = await caches.keys();
-          await Promise.all(keys.map((k) => caches.delete(k)));
-        }
-        if ('serviceWorker' in navigator) {
-          const regs = await navigator.serviceWorker.getRegistrations();
-          await Promise.all(regs.map((r) => r.unregister()));
-        }
-      } catch {}
-      location.reload();
-    });
+    document.getElementById('forceUpdateAppBtn')?.addEventListener('click', forceUpdateApp);
     document.getElementById('resetDataBtn')?.addEventListener('click', () => {
       if (confirm('すべての学習履歴・苦手リスト・模擬試験結果を初期化しますか？')) {
         window.IPAStorage.resetAll();
@@ -3409,7 +3426,14 @@
     }
 
     const verEl = document.getElementById('brandVer');
-    if (verEl) verEl.textContent = APP_VERSION;
+    if (verEl) {
+      verEl.textContent = APP_VERSION;
+      verEl.title = 'クリックで最新版へ強制更新';
+      verEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        forceUpdateApp();
+      });
+    }
     syncNavUI();
     updateStudyLiveBadge();
     render();

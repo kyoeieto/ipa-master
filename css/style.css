@@ -127,8 +127,17 @@ button {
 .brand-ver {
   font-size: 0.68rem;
   font-weight: 700;
-  color: var(--text-muted);
-  margin-left: 2px;
+  color: var(--primary);
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  cursor: pointer;
+}
+
+.brand-ver:hover {
+  background: rgba(56, 189, 248, 0.25);
 }
 
 .brand-sub {

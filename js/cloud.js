@@ -142,36 +142,53 @@ window.IPACloud = (() => {
     if (!client) throw new Error('オフラインのためAIに接続できません');
     if (!currentUser) throw new Error('右上の「同期」からログインするとAIに質問できます');
 
-    const { data, error } = await client.functions.invoke('ask-card-ai', {
-      body: payload
-    });
-
-    if (error) {
-      let msg = error.message || 'AI呼び出しに失敗しました';
-      if (error.context && typeof error.context.json === 'function') {
-        try {
-          const errBody = await error.context.json();
-          if (errBody && errBody.error) msg = errBody.error;
-        } catch {}
-      }
-      throw new Error(msg);
+    const { data: sessionData } = await client.auth.getSession();
+    const accessToken = sessionData?.session?.access_token;
+    if (!accessToken) {
+      throw new Error('ログインセッションが切れています。右上の「同期」から再ログインしてください');
     }
 
-    let parsed = data;
-    if (typeof parsed === 'string') {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25000);
+
+    try {
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/ask-card-ai`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPABASE_PUBLISHABLE_KEY,
+          'Authorization': `Bearer ${accessToken}`
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+
+      const rawText = await res.text();
+      let parsed = null;
       try {
-        parsed = JSON.parse(parsed);
+        parsed = JSON.parse(rawText);
       } catch {}
-    }
 
-    if (parsed && parsed.error) {
-      throw new Error(parsed.error);
+      if (!res.ok) {
+        const errMsg = (parsed && parsed.error) ? parsed.error : `HTTP ${res.status}: ${rawText.slice(0, 140)}`;
+        throw new Error(errMsg);
+      }
+
+      if (parsed && parsed.error) {
+        throw new Error(parsed.error);
+      }
+      if (!parsed || !parsed.answer) {
+        throw new Error(`AIから回答を取得できませんでした（応答: ${rawText.slice(0, 120)}）`);
+      }
+      return parsed;
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        throw new Error('応答がタイムアウトしました（25秒）。もう一度お試しください');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
     }
-    if (!parsed || !parsed.answer) {
-      const preview = typeof data === 'string' ? data.slice(0, 120) : JSON.stringify(data || null).slice(0, 120);
-      throw new Error(`AIから回答を取得できませんでした（応答: ${preview}）`);
-    }
-    return parsed;
   }
 
   return {
