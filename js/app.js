@@ -27,7 +27,7 @@
     course: window.IPAStorage.load().activeCourse || 'sg',
     view: 'home',
     // 単語帳状態
-    cardFilter: { domain: 'all', status: 'all', rank: 'all' },
+    cardFilter: { domain: 'all', status: 'all', rank: 'all', kind: 'all' },
     cardDeck: [],
     cardIndex: 0,
     cardFlipped: false,
@@ -706,6 +706,10 @@
   // =========================================================
   // 単語帳（フラッシュカード）
   // =========================================================
+  function isSummaryCard(t) {
+    return /^t(11[5-9]|1[2-9]\d)$/.test(t.id);
+  }
+
   function rebuildCardDeck(doShuffle = false) {
     const data = getCourseData();
     const state = window.IPAStorage.load();
@@ -714,6 +718,8 @@
     let list = data.terms.filter((t) => {
       if (ui.cardFilter.domain !== 'all' && t.domain !== ui.cardFilter.domain) return false;
       if (ui.cardFilter.rank !== 'all' && t.rank !== ui.cardFilter.rank) return false;
+      if (ui.cardFilter.kind === 'summary' && !isSummaryCard(t)) return false;
+      if (ui.cardFilter.kind === 'basic' && isSummaryCard(t)) return false;
       const st = cTerms[t.id]?.status || 'unseen';
       if (ui.cardFilter.status === 'todo' && st === 'mastered') return false;
       if (ui.cardFilter.status === 'again' && st !== 'again') return false;
@@ -767,6 +773,11 @@
             <option value="A" ${ui.cardFilter.rank === 'A' ? 'selected' : ''}>重要度 A（頻出）</option>
             <option value="B" ${ui.cardFilter.rank === 'B' ? 'selected' : ''}>重要度 B（押さえ）</option>
           </select>
+          <select class="input-select" id="cardKindSel">
+            <option value="all" ${ui.cardFilter.kind === 'all' ? 'selected' : ''}>種類：すべて</option>
+            <option value="basic" ${ui.cardFilter.kind === 'basic' ? 'selected' : ''}>基本カードのみ</option>
+            <option value="summary" ${ui.cardFilter.kind === 'summary' ? 'selected' : ''}>📚 体系まとめのみ</option>
+          </select>
           <button class="btn btn-sm" id="cardShuffleBtn">🔀 シャッフル</button>
         </div>
 
@@ -778,10 +789,11 @@
         ` : `
           <div class="flashcard-wrap">
             <div class="flashcard ${ui.cardFlipped ? 'flipped' : ''}" id="flashcardEl">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
                 <div>
                   <span class="badge badge-${card.rank.toLowerCase()}">重要度 ${esc(card.rank)}</span>
                   <span class="badge badge-b" style="margin-left:4px;">${esc(domainName(card.domain))}</span>
+                  ${isSummaryCard(card) ? `<span class="badge badge-likely" style="margin-left:4px;">📚 体系まとめ</span>` : ''}
                 </div>
                 <span class="badge ${statusMap[cardStatus][1]}">${statusMap[cardStatus][0]}</span>
               </div>
@@ -848,13 +860,18 @@
       rebuildCardDeck(false);
       render();
     });
+    document.getElementById('cardKindSel')?.addEventListener('change', (e) => {
+      ui.cardFilter.kind = e.target.value;
+      rebuildCardDeck(false);
+      render();
+    });
     document.getElementById('cardShuffleBtn')?.addEventListener('click', () => {
       rebuildCardDeck(true);
       showToast('カードをシャッフルしました');
       render();
     });
     document.getElementById('cardResetFilterBtn')?.addEventListener('click', () => {
-      ui.cardFilter = { domain: 'all', status: 'all', rank: 'all' };
+      ui.cardFilter = { domain: 'all', status: 'all', rank: 'all', kind: 'all' };
       rebuildCardDeck(false);
       render();
     });
