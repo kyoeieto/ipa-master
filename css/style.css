@@ -1111,6 +1111,19 @@ textarea.json-box {
 
 .deep-acronym { border-left: 3px solid #38bdf8; background: rgba(56, 189, 248, 0.08); }
 .deep-acronym .deep-block-title { color: #7dd3fc; }
+
+.deep-diagram {
+  border-left: 3px solid #34d399;
+  background: rgba(11, 17, 32, 0.72);
+  padding: 10px;
+}
+.deep-diagram .deep-block-title { color: #6ee7b7; margin-bottom: 6px; }
+.diagram-svg-wrap svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 8px;
+}
 .acronym-row { margin-top: 5px; font-size: 0.84rem; line-height: 1.5; }
 .acronym-row:first-of-type { margin-top: 2px; }
 .acronym-abbr { font-weight: 800; color: #fff; }

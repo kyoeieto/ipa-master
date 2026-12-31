@@ -281,10 +281,18 @@
     ` : '';
 
     const acronymHtml = renderAcronymBlock(card);
+    const diag = window.IPA_DIAGRAMS ? window.IPA_DIAGRAMS.getForCard(card.id) : null;
+    const diagramHtml = diag ? `
+      <div class="deep-block deep-diagram">
+        <div class="deep-block-title">${esc(diag.title)}</div>
+        <div class="diagram-svg-wrap">${diag.svg}</div>
+      </div>
+    ` : '';
 
     if (deep) {
       return `
         <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
+          ${diagramHtml}
           ${acronymHtml}
           <div class="deep-block deep-intuition">
             <div class="deep-block-title">💡 直感イメージ</div>
@@ -310,6 +318,7 @@
 
     return `
       <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
+        ${diagramHtml}
         ${acronymHtml}
         <div class="deep-block deep-theory">
           <div class="deep-block-title">📘 解説</div>
