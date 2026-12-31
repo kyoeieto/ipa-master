@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v42';
+  const APP_VERSION = 'v43';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -266,39 +266,55 @@
     };
   }
 
-  // カードに含まれる略称（CA, PKI, CSIRT, EVM, SRE等）を自動検出し、元の英語＋英単語の一言意味を表示
-  function renderAcronymBlock(card) {
+  // カードに含まれる略称（CA, PKI, CSIRT, EVM, SRE等）を自動検出し、
+  // 表の用語・読みに直結するもの（top）と解説内の関連略称（bottom）に分けて返す
+  function buildAcronymBlocks(card) {
     const dict = [...(window.SG_ACRONYMS || []), ...(window.AM_ACRONYMS || [])];
-    if (dict.length === 0) return '';
+    if (dict.length === 0) return { topHtml: '', bottomHtml: '' };
     const deep = card.deep || (getCourseData().termsDeep && getCourseData().termsDeep[card.id]) || null;
-    const targetText = `${card.term} ${card.reading} ${card.meaning} ${card.tip} ${deep ? (deep.theory + ' ' + deep.around) : ''}`;
+    const headText = `${card.term || ''} ${card.reading || ''}`;
+    const bodyText = `${card.meaning || ''} ${card.tip || ''} ${deep ? (deep.intuition + ' ' + deep.theory + ' ' + deep.around) : ''}`;
 
-    const matched = [];
+    const matchIn = (text, abbr) => {
+      const isAscii = /^[A-Za-z0-9-]+$/.test(abbr);
+      return isAscii
+        ? new RegExp(`(^|[^A-Za-z0-9])${escRegex(abbr)}($|[^A-Za-z0-9])`).test(text)
+        : text.includes(abbr);
+    };
+
+    const topMatched = [];
+    const bottomMatched = [];
     const seen = new Set();
     dict.forEach((item) => {
       if (seen.has(item.abbr)) return;
-      const isAscii = /^[A-Za-z0-9-]+$/.test(item.abbr);
-      const hit = isAscii
-        ? new RegExp(`(^|[^A-Za-z0-9])${escRegex(item.abbr)}($|[^A-Za-z0-9])`).test(targetText)
-        : targetText.includes(item.abbr);
-      if (hit) {
+      if (matchIn(headText, item.abbr)) {
         seen.add(item.abbr);
-        matched.push(item);
+        topMatched.push(item);
+      } else if (matchIn(bodyText, item.abbr)) {
+        seen.add(item.abbr);
+        bottomMatched.push(item);
       }
     });
-    if (matched.length === 0) return '';
 
-    return `
-      <div class="deep-block deep-acronym">
-        <div class="deep-block-title">🔤 略称・英語</div>
-        ${matched.slice(0, 6).map((m) => `
-          <div class="acronym-row">
-            <span class="acronym-abbr">${esc(m.abbr)}${m.read ? `［${esc(m.read)}］` : ''}${m.ja ? `（${esc(m.ja)}）` : ''}</span> ＝ <span class="acronym-full">${esc(m.full)}</span>
-            <span class="acronym-words">${esc(m.words)}</span>
-          </div>
-        `).join('')}
-      </div>
-    `;
+    const renderList = (list, title) => {
+      if (list.length === 0) return '';
+      return `
+        <div class="deep-block deep-acronym">
+          <div class="deep-block-title">${title}</div>
+          ${list.slice(0, 6).map((m) => `
+            <div class="acronym-row">
+              <span class="acronym-abbr">${esc(m.abbr)}${m.read ? `［${esc(m.read)}］` : ''}${m.ja ? `（${esc(m.ja)}）` : ''}</span> ＝ <span class="acronym-full">${esc(m.full)}</span>
+              <span class="acronym-words">${esc(m.words)}</span>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    };
+
+    return {
+      topHtml: renderList(topMatched, '🔤 英語・略称の意味'),
+      bottomHtml: renderList(bottomMatched, '🔤 解説内の略称・英語')
+    };
   }
 
   // 単語帳裏面・用語辞書で共通利用する「直感＋理論＋周辺知識＋関連リンク」4段レンダラ
@@ -321,7 +337,7 @@
       </div>
     ` : '';
 
-    const acronymHtml = renderAcronymBlock(card);
+    const { topHtml: topAcronymHtml, bottomHtml: bottomAcronymHtml } = buildAcronymBlocks(card);
     const diag = window.IPA_DIAGRAMS ? window.IPA_DIAGRAMS.getForCard(card.id) : null;
     const diagramHtml = diag ? `
       <div class="deep-block deep-diagram">
@@ -333,6 +349,7 @@
     if (deep) {
       return `
         <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
+          ${topAcronymHtml}
           ${diagramHtml}
           <div class="deep-block deep-intuition">
             <div class="deep-block-title">💡 直感イメージ</div>
@@ -351,7 +368,7 @@
             <div class="deep-block-title">🎯 試験ポイント</div>
             <div>${renderWithHighlights(card.tip, card.id)}</div>
           </div>
-          ${acronymHtml}
+          ${bottomAcronymHtml}
           ${renderHighlightManager(card.id)}
         </div>
       `;
@@ -359,6 +376,7 @@
 
     return `
       <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
+        ${topAcronymHtml}
         ${diagramHtml}
         <div class="deep-block deep-theory">
           <div class="deep-block-title">📘 解説</div>
@@ -374,7 +392,7 @@
             ${chipsHtml}
           </div>
         ` : ''}
-        ${acronymHtml}
+        ${bottomAcronymHtml}
         ${renderHighlightManager(card.id)}
       </div>
     `;
