@@ -68,7 +68,8 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
         studyTime: defaultStudyTime(),
         lookupHistory: [], // [ { key, termId, term, query, count, lastAt } ]
         highlights: {},    // { itemId: [ { text, color } ] }
-        customTerms: []    // [ { id, domain, rank, term, reading, meaning, tip, createdAt } ]
+        customTerms: [],   // [ { id, domain, rank, term, reading, meaning, tip, createdAt } ]
+        recalls: {}        // { qId: { status: 'ng'|'fuzzy'|'ok', count, lastAt } }
       }
     }
   });
@@ -132,7 +133,30 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
     if (!Array.isArray(state.courses[courseId].customTerms)) {
       state.courses[courseId].customTerms = [];
     }
+    if (!state.courses[courseId].recalls || typeof state.courses[courseId].recalls !== 'object') {
+      state.courses[courseId].recalls = {};
+    }
     return state.courses[courseId];
+  }
+
+  function recordRecall(courseId, qId, status) {
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    const prev = c.recalls[qId] || { count: 0 };
+    c.recalls[qId] = {
+      status, // 'ng' | 'fuzzy' | 'ok'
+      count: prev.count + 1,
+      lastAt: Date.now()
+    };
+    touchActivity(state, 1);
+    save(state);
+    return state;
+  }
+
+  function getRecalls(courseId) {
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    return c.recalls;
   }
 
   function getCustomTerms(courseId) {
@@ -638,6 +662,13 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
       [...(rc.customTerms || []), ...(lc.customTerms || [])].forEach((ct) => ctMap.set(ct.id, ct));
       const customTerms = Array.from(ctMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
+      // recalls（講座：思い出す判定履歴）
+      const recalls = { ...(rc.recalls || {}) };
+      Object.entries(lc.recalls || {}).forEach(([qid, lrec]) => {
+        const rrec = recalls[qid];
+        if (!rrec || (lrec.lastAt || 0) >= (rrec.lastAt || 0)) recalls[qid] = lrec;
+      });
+
       mergedCourses[cid] = {
         terms,
         questions,
@@ -645,7 +676,8 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
         studyTime: { totalSec, dailySec, bySection, byDomain },
         lookupHistory,
         highlights,
-        customTerms
+        customTerms,
+        recalls
       };
     });
 
@@ -700,6 +732,8 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
     getCustomTerms,
     addCustomTerm,
     deleteCustomTerm,
+    recordRecall,
+    getRecalls,
     getNotes,
     saveNote,
     deleteNote,

@@ -23,7 +23,7 @@
           <button class="menu-toggle-btn" id="openNavDrawerBtn" type="button" aria-label="メニューを開く">☰</button>
           <div class="brand">
             <img src="./icon.svg" alt="IPA MASTER" class="brand-icon" />
-            <div class="brand-title">IPA MASTER <span class="brand-ver" id="brandVer">v34</span></div>
+            <div class="brand-title">IPA MASTER <span class="brand-ver" id="brandVer">v35</span></div>
           </div>
         </div>
         <div class="top-status-group">
@@ -59,6 +59,10 @@
               <strong>高度情報技術マネジメント試験</strong>
               <span class="muted" style="font-size:0.72rem;">重要・難解スターター収録済</span>
             </button>
+            <button class="course-menu-item" data-course="aidev" role="menuitem">
+              <strong>AI開発・ソフトウェア工学講座</strong>
+              <span class="muted" style="font-size:0.72rem;">全20回・思い出す演習（第1回収録済）</span>
+            </button>
           </div>
         </div>
       </div>
@@ -67,10 +71,12 @@
     <!-- デスクトップ用タブバー -->
     <nav class="desktop-nav" id="desktopNav">
       <button class="nav-btn active" data-view="home">ホーム・判定</button>
+      <button class="nav-btn" data-view="recall" id="navRecallBtn" style="display:none;">🧠 思い出す</button>
+      <button class="nav-btn" data-view="keypoints" id="navKeypointsBtn" style="display:none;">📌 要点カード</button>
       <button class="nav-btn" data-view="cards">単語帳</button>
-      <button class="nav-btn" data-view="qa">科目A 4択</button>
-      <button class="nav-btn" data-view="qb">科目B ケース</button>
-      <button class="nav-btn" data-view="mock">本番模擬試験</button>
+      <button class="nav-btn" data-view="qa" id="navQaBtn">科目A 4択</button>
+      <button class="nav-btn" data-view="qb" id="navQbBtn">科目B ケース</button>
+      <button class="nav-btn" data-view="mock" id="navMockBtn">本番模擬試験</button>
       <button class="nav-btn" data-view="highlights">🖍 ハイライト</button>
       <button class="nav-btn" data-view="notes">📝 メモ帳</button>
       <button class="nav-btn" data-view="settings">データ管理</button>
@@ -89,11 +95,13 @@
           <button class="btn btn-sm" id="closeNavDrawerBtn" type="button">✕</button>
         </div>
         <div class="nav-drawer-list">
-          <button class="drawer-nav-btn active" data-view="home">📊 ホーム・合格判定</button>
+          <button class="drawer-nav-btn active" data-view="home">📊 ホーム</button>
+          <button class="drawer-nav-btn" data-view="recall" id="drawerRecallBtn" style="display:none;">🧠 思い出す（メイン）</button>
+          <button class="drawer-nav-btn" data-view="keypoints" id="drawerKeypointsBtn" style="display:none;">📌 要点カード</button>
           <button class="drawer-nav-btn" data-view="cards">🃏 単語帳</button>
-          <button class="drawer-nav-btn" data-view="qa">✅ 科目A 4択</button>
-          <button class="drawer-nav-btn" data-view="qb">📄 科目B ケース</button>
-          <button class="drawer-nav-btn" data-view="mock">⏱ 本番模擬試験</button>
+          <button class="drawer-nav-btn" data-view="qa" id="drawerQaBtn">✅ 科目A 4択</button>
+          <button class="drawer-nav-btn" data-view="qb" id="drawerQbBtn">📄 科目B ケース</button>
+          <button class="drawer-nav-btn" data-view="mock" id="drawerMockBtn">⏱ 本番模擬試験</button>
           <button class="drawer-nav-btn" data-view="highlights">🖍 ハイライト一覧</button>
           <button class="drawer-nav-btn" data-view="notes">📝 メモ帳</button>
           <button class="drawer-nav-btn" data-view="settings">⚙️ データ管理・更新</button>
@@ -178,6 +186,7 @@
   <script src="./js/data/sg/qa-rel.js"></script>
   <script src="./js/data/sg/qb-cases.js"></script>
   <script src="./js/data/am/am-pack.js"></script>
+  <script src="./js/data/aidev/c01.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

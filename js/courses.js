@@ -70,5 +70,24 @@ window.IPA_COURSES = {
       { id: 'am-sm',    name: 'ITサービスマネジメント', group: '旧SM領域', weight: 25, desc: 'SLA/SLM・可用性・キャパシティ・変更管理・SRE/継続的改善' },
       { id: 'am-audit', name: 'システム監査・ガバナンス', group: '旧AU領域', weight: 20, desc: 'ITガバナンス・内部統制・監査計画・リスクコントロール' }
     ]
+  },
+  aidev: {
+    id: 'aidev',
+    code: 'AI開発',
+    name: 'AI時代の業務アプリ開発とソフトウェア工学',
+    shortName: 'AI開発講座',
+    status: 'active',
+    mode: 'lecture',
+    examFormat: {
+      totalTimeMin: 60,
+      subjectACount: 20,
+      subjectBCount: 0,
+      passingScore: 600,
+      safePassRate: 80,
+      minDomainRate: 65
+    },
+    domains: [
+      { id: 'l01', name: '第1回：人間の役割とアプリ構造', group: '確定', weight: 5, desc: '定義・判断・検証・責任／UI・ロジック・データ・ランタイム・関心の分離' }
+    ]
   }
 };

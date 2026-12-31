@@ -1,6 +1,19 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v34';
+  const APP_VERSION = 'v35';
+
+  function buildAidevData() {
+    const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
+    return {
+      lectures,
+      recalls: lectures.flatMap((l) => l.recalls || []),
+      keyPoints: lectures.flatMap((l) => l.keyPoints || []),
+      terms: lectures.flatMap((l) => l.terms || []),
+      termsDeep: {},
+      qa: lectures.flatMap((l) => l.mcqs || []),
+      qb: []
+    };
+  }
 
   const COURSE_DATA = {
     sg: {
@@ -27,7 +40,8 @@
       termsDeep: {},
       qa: window.AM_QA || [],
       qb: window.AM_QB || []
-    }
+    },
+    aidev: buildAidevData()
   };
 
   const ui = {
@@ -60,7 +74,16 @@
     noteSelectedId: null,
     noteEditing: false,
     // ハイライト一覧フィルタ
-    hlColorFilter: 'all'
+    hlColorFilter: 'all',
+    // 講座：思い出すモード状態
+    recallFilter: { part: 'all', status: 'all', examTag: 'all', judge: 'priority' },
+    recallFilterOpen: false,
+    recallDeck: [],
+    recallIndex: 0,
+    recallRevealed: false,
+    recallMemo: '',
+    // 講座：要点カードフィルタ
+    kpPartFilter: 'all'
   };
 
   function formatDuration(sec) {
@@ -77,8 +100,8 @@
     if (document.hidden) return null;
     if (Date.now() - ui.lastInteractionAt > 90000) return null;
 
-    if (ui.view === 'cards') {
-      const card = ui.cardDeck[ui.cardIndex];
+    if (ui.view === 'cards' || ui.view === 'recall' || ui.view === 'keypoints') {
+      const card = ui.view === 'cards' ? ui.cardDeck[ui.cardIndex] : null;
       return { section: 'cards', domain: card ? card.domain : null };
     }
     if (ui.view === 'qa' && ui.qaSession && !ui.qaSession.finished) {
@@ -361,9 +384,23 @@
   }
 
   function syncNavUI() {
-    const labels = { sg: 'SG 情報セキュ', fe: 'FE 基本情報', am: '高度マネジメント' };
+    const labels = { sg: 'SG 情報セキュ', fe: 'FE 基本情報', am: '高度マネジメント', aidev: 'AI開発講座' };
     const lbl = document.getElementById('courseCurrentLabel');
     if (lbl) lbl.textContent = labels[ui.course] || ui.course.toUpperCase();
+    const isLecture = getCourseMeta().mode === 'lecture';
+    ['navRecallBtn', 'navKeypointsBtn', 'drawerRecallBtn', 'drawerKeypointsBtn'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = isLecture ? '' : 'none';
+    });
+    ['navQbBtn', 'navMockBtn', 'drawerQbBtn', 'drawerMockBtn'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = isLecture ? 'none' : '';
+    });
+    const navQa = document.getElementById('navQaBtn');
+    const drawerQa = document.getElementById('drawerQaBtn');
+    if (navQa) navQa.textContent = isLecture ? '✅ 4択(補助)' : '科目A 4択';
+    if (drawerQa) drawerQa.textContent = isLecture ? '✅ 4択問題（補助）' : '✅ 科目A 4択';
+
     document.querySelectorAll('.course-menu-item').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.course === ui.course);
     });
@@ -397,6 +434,13 @@
     ui.qaSession = null;
     ui.qbSession = null;
     ui.cardDeck = [];
+    ui.recallDeck = [];
+    // 講座コースなら「思い出す」を初期画面に、資格コースで講座専用タブにいたらホームへ戻す
+    if (getCourseMeta().mode === 'lecture') {
+      if (['qb', 'mock'].includes(ui.view) || ui.view === 'home') ui.view = 'recall';
+    } else {
+      if (['recall', 'keypoints'].includes(ui.view)) ui.view = 'home';
+    }
     const verEl = document.getElementById('brandVer');
     if (verEl) verEl.textContent = APP_VERSION;
     syncNavUI();
@@ -414,8 +458,18 @@
 
     switch (ui.view) {
       case 'home':
-        main.innerHTML = renderHome();
-        bindHomeEvents();
+        main.innerHTML = getCourseMeta().mode === 'lecture' ? renderLectureHome() : renderHome();
+        if (getCourseMeta().mode === 'lecture') bindLectureHomeEvents();
+        else bindHomeEvents();
+        break;
+      case 'recall':
+        if (ui.recallDeck.length === 0) rebuildRecallDeck(true);
+        main.innerHTML = renderRecall();
+        bindRecallEvents();
+        break;
+      case 'keypoints':
+        main.innerHTML = renderKeyPoints();
+        bindKeyPointsEvents();
         break;
       case 'cards':
         if (ui.cardDeck.length === 0) rebuildCardDeck(false);
@@ -1797,6 +1851,382 @@
     document.getElementById('mockGoHomeBtn')?.addEventListener('click', () => {
       ui.mockSession = null;
       setView('home');
+    });
+  }
+
+  // =========================================================
+  // 講座コース専用：ホーム・思い出す（アクティブリコール）・要点カード
+  // =========================================================
+  function renderLectureHome() {
+    const data = getCourseData();
+    const course = getCourseMeta();
+    const recalls = window.IPAStorage.getRecalls(ui.course) || {};
+    const st = window.IPAStorage.getStudyTime(ui.course);
+    const allRecalls = data.recalls || [];
+    const okCount = allRecalls.filter((q) => recalls[q.id]?.status === 'ok').length;
+    const fuzzyCount = allRecalls.filter((q) => recalls[q.id]?.status === 'fuzzy').length;
+    const ngCount = allRecalls.filter((q) => recalls[q.id]?.status === 'ng').length;
+    const rate = allRecalls.length ? Math.round((okCount / allRecalls.length) * 100) : 0;
+
+    return `
+      <section class="verdict-card">
+        <div class="verdict-top">
+          <div>
+            <div class="muted" style="margin-bottom:4px;">${esc(course.name)}</div>
+            <div>
+              <span class="score-big">${rate}%</span>
+              <span class="score-unit"> 自分の言葉で言えた（${okCount} / ${allRecalls.length}問）</span>
+            </div>
+          </div>
+          <span class="badge badge-likely">全${(data.lectures || []).length}回 収録中</span>
+        </div>
+        <div class="progress-track" style="margin:12px 0 10px;">
+          <div class="progress-fill good" style="width:${rate}%"></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="lhStartRecall">🧠 思い出す演習をスタート</button>
+          <button class="btn" id="lhStartKp">📌 要点カードを読む</button>
+          <button class="btn" id="lhStartTerms">🃏 用語カード (${(data.terms || []).length})</button>
+          <button class="btn" id="lhStartQa">✅ 4択補助 (${(data.qa || []).length})</button>
+        </div>
+      </section>
+
+      <section class="grid-4" style="margin-bottom:16px;">
+        <div class="stat-box">
+          <div class="stat-label">言えた ◎</div>
+          <div class="stat-value" style="color:var(--success);">${okCount}</div>
+          <div class="stat-sub">定着済み</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">あやふや △</div>
+          <div class="stat-value" style="color:var(--warning);">${fuzzyCount}</div>
+          <div class="stat-sub">優先出題</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">言えなかった ✕</div>
+          <div class="stat-value" style="color:var(--danger);">${ngCount}</div>
+          <div class="stat-sub">最優先出題</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">講座の学習時間</div>
+          <div class="stat-value">${formatDuration(st.totalSec)}</div>
+          <div class="stat-sub">今日 ${formatDuration(st.todaySec)}</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">収録済みの回</h2>
+        </div>
+        <div class="domain-list">
+          ${(data.lectures || []).map((lec) => {
+            const lRecs = lec.recalls || [];
+            const lOk = lRecs.filter((q) => recalls[q.id]?.status === 'ok').length;
+            return `
+              <div class="domain-row" data-jump-lecture="${lec.lectureNo}">
+                <div class="domain-row-top">
+                  <div>
+                    <span class="badge ${lec.status === '確定' ? 'badge-safe' : 'badge-close'}" style="margin-right:6px;">${esc(lec.status)}</span>
+                    <span class="domain-name">${esc(lec.title)}</span>
+                  </div>
+                  <strong>${lOk}/${lRecs.length}問</strong>
+                </div>
+                <div class="domain-meta">問い${lRecs.length}問・要点${(lec.keyPoints || []).length}枚・用語${(lec.terms || []).length}語・4択${(lec.mcqs || []).length}問</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </section>
+    `;
+  }
+
+  function bindLectureHomeEvents() {
+    document.getElementById('lhStartRecall')?.addEventListener('click', () => setView('recall'));
+    document.getElementById('lhStartKp')?.addEventListener('click', () => setView('keypoints'));
+    document.getElementById('lhStartTerms')?.addEventListener('click', () => setView('cards'));
+    document.getElementById('lhStartQa')?.addEventListener('click', () => setView('qa'));
+    document.querySelectorAll('[data-jump-lecture]').forEach((el) => {
+      el.addEventListener('click', () => {
+        ui.recallFilter.part = 'all';
+        rebuildRecallDeck(true);
+        setView('recall');
+      });
+    });
+  }
+
+  function rebuildRecallDeck(weighted = true) {
+    const data = getCourseData();
+    const recalls = window.IPAStorage.getRecalls(ui.course) || {};
+    let list = (data.recalls || []).filter((q) => {
+      if (ui.recallFilter.part !== 'all' && q.part !== ui.recallFilter.part) return false;
+      if (ui.recallFilter.status !== 'all' && q.status !== ui.recallFilter.status) return false;
+      if (ui.recallFilter.examTag !== 'all' && q.examTag !== ui.recallFilter.examTag) return false;
+      const st = recalls[q.id]?.status || 'unseen';
+      if (ui.recallFilter.judge === 'weak' && !['ng', 'fuzzy'].includes(st)) return false;
+      if (ui.recallFilter.judge === 'unseen' && st !== 'unseen') return false;
+      return true;
+    });
+
+    if (weighted || ui.recallFilter.judge === 'priority') {
+      // 重み付け出題：言えなかった(ng) → あやふや(fuzzy) → 未学習(unseen) → 言えた(ok) の優先順でシャッフル
+      const ng = shuffle(list.filter((q) => recalls[q.id]?.status === 'ng'));
+      const fuzzy = shuffle(list.filter((q) => recalls[q.id]?.status === 'fuzzy'));
+      const unseen = shuffle(list.filter((q) => !recalls[q.id]));
+      const ok = shuffle(list.filter((q) => recalls[q.id]?.status === 'ok'));
+      list = [...ng, ...fuzzy, ...unseen, ...ok];
+    }
+
+    ui.recallDeck = list;
+    ui.recallIndex = 0;
+    ui.recallRevealed = false;
+    ui.recallMemo = '';
+  }
+
+  function renderRecall() {
+    const data = getCourseData();
+    const recalls = window.IPAStorage.getRecalls(ui.course) || {};
+    const parts = Array.from(new Set((data.recalls || []).map((q) => q.part)));
+    const q = ui.recallDeck[ui.recallIndex];
+    const qSt = q ? (recalls[q.id]?.status || 'unseen') : null;
+    const stBadge = {
+      unseen: ['未学習', 'badge-start'],
+      ng: ['言えなかった', 'badge-danger'],
+      fuzzy: ['あやふや', 'badge-close'],
+      ok: ['言えた', 'badge-safe']
+    };
+
+    const sumParts = [];
+    if (ui.recallFilter.part !== 'all') sumParts.push(ui.recallFilter.part);
+    if (ui.recallFilter.status !== 'all') sumParts.push(ui.recallFilter.status);
+    if (ui.recallFilter.examTag !== 'all') sumParts.push(ui.recallFilter.examTag);
+    if (ui.recallFilter.judge === 'priority') sumParts.push('苦手優先');
+    if (ui.recallFilter.judge === 'weak') sumParts.push('要復習のみ');
+    if (ui.recallFilter.judge === 'unseen') sumParts.push('未学習のみ');
+    const summaryText = sumParts.join(' / ') || 'すべて';
+
+    return `
+      <section class="panel ${q ? 'cards-panel-with-dock' : ''}">
+        <div class="panel-header" style="margin-bottom:8px;">
+          <h2 class="panel-title">🧠 問いを見て思い出す</h2>
+          <span class="muted">${ui.recallDeck.length > 0 ? `${ui.recallIndex + 1} / ${ui.recallDeck.length} 問` : '0 問'}</span>
+        </div>
+
+        <div class="filter-compact-bar">
+          <button type="button" class="btn btn-sm filter-toggle-btn" id="recallFilterToggleBtn">
+            ⚙️ 絞り込み：<span style="color:var(--primary);">${esc(summaryText)}</span> ${ui.recallFilterOpen ? '▴' : '▾'}
+          </button>
+          <button type="button" class="btn btn-sm" id="recallShuffleBtn" title="苦手優先でシャッフル">🔀</button>
+        </div>
+
+        ${ui.recallFilterOpen ? `
+          <div class="filter-bar" style="margin-top:8px;">
+            <select class="input-select" id="recallPartSel">
+              <option value="all">すべてのパート</option>
+              ${parts.map((p) => `<option value="${esc(p)}" ${ui.recallFilter.part === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}
+            </select>
+            <select class="input-select" id="recallJudgeSel">
+              <option value="priority" ${ui.recallFilter.judge === 'priority' ? 'selected' : ''}>苦手優先（おすすめ）</option>
+              <option value="all" ${ui.recallFilter.judge === 'all' ? 'selected' : ''}>順番どおり</option>
+              <option value="weak" ${ui.recallFilter.judge === 'weak' ? 'selected' : ''}>言えなかった・あやふやのみ</option>
+              <option value="unseen" ${ui.recallFilter.judge === 'unseen' ? 'selected' : ''}>未学習のみ</option>
+            </select>
+            <select class="input-select" id="recallExamSel">
+              <option value="all">試験対応：すべて</option>
+              <option value="SG" ${ui.recallFilter.examTag === 'SG' ? 'selected' : ''}>SG対応</option>
+              <option value="FE" ${ui.recallFilter.examTag === 'FE' ? 'selected' : ''}>FE対応</option>
+              <option value="両方" ${ui.recallFilter.examTag === '両方' ? 'selected' : ''}>SG・FE両方</option>
+              <option value="実務のみ" ${ui.recallFilter.examTag === '実務のみ' ? 'selected' : ''}>実務のみ</option>
+            </select>
+            <select class="input-select" id="recallStatusSel">
+              <option value="all">確定・仮：すべて</option>
+              <option value="確定" ${ui.recallFilter.status === '確定' ? 'selected' : ''}>確定のみ</option>
+              <option value="予定（仮）" ${ui.recallFilter.status === '予定（仮）' ? 'selected' : ''}>予定（仮）のみ</option>
+            </select>
+          </div>
+        ` : ''}
+
+        ${!q ? `
+          <div style="text-align:center;padding:30px 12px;">
+            <p class="muted" style="margin-bottom:12px;">該当する問いはありません。</p>
+            <button class="btn btn-primary" id="recallResetBtn">絞り込みをリセット</button>
+          </div>
+        ` : `
+          <div class="stat-box" style="padding:18px;margin-top:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+              <div>
+                <span class="badge badge-b">${esc(q.part)}</span>
+                <span class="badge ${q.status === '確定' ? 'badge-safe' : 'badge-close'}" style="margin-left:4px;">${esc(q.status)}</span>
+                <span class="badge badge-a" style="margin-left:4px;">${esc(q.type)}</span>
+                <span class="badge badge-start" style="margin-left:4px;">${esc(q.examTag)}${q.syllabus ? ': ' + esc(q.syllabus) : ''}</span>
+              </div>
+              <span class="badge ${stBadge[qSt][1]}">${stBadge[qSt][0]}</span>
+            </div>
+
+            <div class="q-stem" style="font-size:1.08rem;margin-bottom:14px;">${esc(q.q)}</div>
+
+            <textarea id="recallMemoInput" class="note-textarea" style="min-height:66px;margin-bottom:12px;" placeholder="自分の考えメモ（空欄のまま頭の中で考えてもOK）">${esc(ui.recallMemo)}</textarea>
+
+            ${!ui.recallRevealed ? `
+              <button type="button" class="btn btn-primary" id="recallRevealBtn" style="width:100%;min-height:48px;">答えを見る</button>
+            ` : `
+              <div class="term-deep-blocks hl-scope" data-hl-id="${esc(q.id)}">
+                <div class="deep-block deep-tip">
+                  <div class="deep-block-title">✅ 短い正解</div>
+                  <div style="font-weight:700;font-size:0.96rem;">${renderWithHighlights(q.answer, q.id)}</div>
+                </div>
+                <div class="deep-block deep-theory">
+                  <div class="deep-block-title">📘 解説</div>
+                  <div>${renderWithHighlights(q.explain, q.id)}</div>
+                </div>
+                ${renderHighlightManager(q.id)}
+              </div>
+            `}
+          </div>
+
+          <div class="card-fixed-dock">
+            <div class="card-fixed-dock-inner">
+              <div class="rate-buttons">
+                <button class="btn btn-danger" data-recall-rate="ng">✕ 言えなかった</button>
+                <button class="btn btn-warning" data-recall-rate="fuzzy">△ あやふや</button>
+                <button class="btn btn-success" data-recall-rate="ok">◎ 言えた</button>
+              </div>
+              <div class="card-nav-buttons">
+                <button class="btn card-nav-btn" id="recallPrevBtn" ${ui.recallIndex === 0 ? 'disabled' : ''}>← 前の問い</button>
+                <button class="btn btn-primary card-nav-btn" id="recallNextBtn" ${ui.recallIndex >= ui.recallDeck.length - 1 ? 'disabled' : ''}>次の問い →</button>
+              </div>
+            </div>
+          </div>
+        `}
+      </section>
+    `;
+  }
+
+  function bindRecallEvents() {
+    document.getElementById('recallFilterToggleBtn')?.addEventListener('click', () => {
+      ui.recallFilterOpen = !ui.recallFilterOpen;
+      render();
+    });
+    document.getElementById('recallShuffleBtn')?.addEventListener('click', () => {
+      rebuildRecallDeck(true);
+      showToast('苦手を優先してシャッフルしました');
+      render();
+    });
+    document.getElementById('recallPartSel')?.addEventListener('change', (e) => {
+      ui.recallFilter.part = e.target.value;
+      rebuildRecallDeck(ui.recallFilter.judge === 'priority');
+      render();
+    });
+    document.getElementById('recallJudgeSel')?.addEventListener('change', (e) => {
+      ui.recallFilter.judge = e.target.value;
+      rebuildRecallDeck(e.target.value === 'priority');
+      render();
+    });
+    document.getElementById('recallExamSel')?.addEventListener('change', (e) => {
+      ui.recallFilter.examTag = e.target.value;
+      rebuildRecallDeck(ui.recallFilter.judge === 'priority');
+      render();
+    });
+    document.getElementById('recallStatusSel')?.addEventListener('change', (e) => {
+      ui.recallFilter.status = e.target.value;
+      rebuildRecallDeck(ui.recallFilter.judge === 'priority');
+      render();
+    });
+    document.getElementById('recallResetBtn')?.addEventListener('click', () => {
+      ui.recallFilter = { part: 'all', status: 'all', examTag: 'all', judge: 'priority' };
+      rebuildRecallDeck(true);
+      render();
+    });
+    document.getElementById('recallMemoInput')?.addEventListener('input', (e) => {
+      ui.recallMemo = e.target.value;
+    });
+    document.getElementById('recallRevealBtn')?.addEventListener('click', () => {
+      ui.recallRevealed = true;
+      render();
+    });
+    document.querySelectorAll('[data-recall-rate]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const q = ui.recallDeck[ui.recallIndex];
+        if (!q) return;
+        window.IPAStorage.recordRecall(ui.course, q.id, btn.dataset.recallRate);
+        if (ui.recallIndex < ui.recallDeck.length - 1) {
+          ui.recallIndex++;
+          ui.recallRevealed = false;
+          ui.recallMemo = '';
+        } else {
+          showToast('このセットの最後まで到達しました！');
+        }
+        render();
+      });
+    });
+    document.getElementById('recallPrevBtn')?.addEventListener('click', () => {
+      if (ui.recallIndex > 0) {
+        ui.recallIndex--;
+        ui.recallRevealed = false;
+        ui.recallMemo = '';
+        render();
+      }
+    });
+    document.getElementById('recallNextBtn')?.addEventListener('click', () => {
+      if (ui.recallIndex < ui.recallDeck.length - 1) {
+        ui.recallIndex++;
+        ui.recallRevealed = false;
+        ui.recallMemo = '';
+        render();
+      }
+    });
+  }
+
+  function renderKeyPoints() {
+    const data = getCourseData();
+    const allKp = data.keyPoints || [];
+    const parts = Array.from(new Set(allKp.map((k) => k.part)));
+    const list = allKp.filter((k) => ui.kpPartFilter === 'all' || k.part === ui.kpPartFilter);
+
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">📌 要点カード（${list.length}枚）</h2>
+          <select class="input-select" id="kpPartSel">
+            <option value="all">すべてのパート</option>
+            ${parts.map((p) => `<option value="${esc(p)}" ${ui.kpPartFilter === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="domain-list">
+          ${list.map((k) => `
+            <div class="stat-box hl-scope" data-hl-id="${esc(k.id)}" style="padding:16px;">
+              <div style="margin-bottom:8px;">
+                <span class="badge badge-b">${esc(k.part)}</span>
+                <span class="badge ${k.status === '確定' ? 'badge-safe' : 'badge-close'}" style="margin-left:4px;">${esc(k.status)}</span>
+                <span class="badge badge-start" style="margin-left:4px;">${esc(k.examTag)}${k.syllabus ? ': ' + esc(k.syllabus) : ''}</span>
+              </div>
+              <div style="font-size:1.04rem;font-weight:800;color:var(--primary);margin-bottom:10px;">${esc(k.title)}</div>
+              <div class="term-deep-blocks" style="margin-top:0;">
+                <div class="deep-block deep-theory">
+                  <div class="deep-block-title">📌 要点</div>
+                  <div>${renderWithHighlights(k.point, k.id)}</div>
+                </div>
+                <div class="deep-block deep-intuition">
+                  <div class="deep-block-title">⚠️ 採用しないと何が起きるか</div>
+                  <div>${renderWithHighlights(k.withoutIt, k.id)}</div>
+                </div>
+                <div class="deep-block deep-tip">
+                  <div class="deep-block-title">🧭 判断の目安</div>
+                  <div>${renderWithHighlights(k.guideline, k.id)}</div>
+                </div>
+                ${renderHighlightManager(k.id)}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </section>
+    `;
+  }
+
+  function bindKeyPointsEvents() {
+    document.getElementById('kpPartSel')?.addEventListener('change', (e) => {
+      ui.kpPartFilter = e.target.value;
+      render();
     });
   }
 
