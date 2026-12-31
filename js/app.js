@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v30';
+  const APP_VERSION = 'v31';
 
   const COURSE_DATA = {
     sg: {
@@ -228,7 +228,12 @@
   }
 
   function getCourseData() {
-    return COURSE_DATA[ui.course] || { terms: [], termsDeep: {}, qa: [], qb: [] };
+    const base = COURSE_DATA[ui.course] || { terms: [], termsDeep: {}, qa: [], qb: [] };
+    const customTerms = window.IPAStorage.getCustomTerms(ui.course) || [];
+    return {
+      ...base,
+      terms: [...customTerms, ...base.terms]
+    };
   }
 
   // カードに含まれる略称（CA, PKI, CSIRT, EVM, SRE等）を自動検出し、元の英語＋英単語の一言意味を表示
@@ -2060,6 +2065,18 @@
     }
   }
 
+  function jumpToTermCard(termId) {
+    ui.cardFilter = { domain: 'all', status: 'all', rank: 'all', kind: 'all' };
+    rebuildCardDeck(false);
+    const idx = ui.cardDeck.findIndex((t) => t.id === termId);
+    if (idx >= 0) {
+      ui.cardIndex = idx;
+      ui.cardFlipped = false;
+    }
+    closeLookupModal();
+    setView('cards');
+  }
+
   function renderLookupBody() {
     const body = document.getElementById('lookupBody');
     if (!body) return;
@@ -2080,12 +2097,16 @@
     if (selectedTerm) {
       html += `
         <div class="lookup-detail">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
             <div>
               <span class="badge badge-${selectedTerm.rank.toLowerCase()}">重要度 ${esc(selectedTerm.rank)}</span>
               <span class="badge badge-b" style="margin-left:4px;">${esc(domainName(selectedTerm.domain))}</span>
+              ${selectedTerm.isCustom ? `<span class="badge badge-safe" style="margin-left:4px;">マイカード</span>` : ''}
             </div>
-            <button class="btn btn-sm btn-danger" id="lookupMarkAgainBtn" data-term-id="${esc(selectedTerm.id)}">✕ 単語帳で「もう一度」に登録</button>
+            <div class="btn-row">
+              <button class="btn btn-sm btn-primary" id="lookupOpenInDeckBtn" data-term-id="${esc(selectedTerm.id)}">🃏 単語帳で開く</button>
+              <button class="btn btn-sm btn-danger" id="lookupMarkAgainBtn" data-term-id="${esc(selectedTerm.id)}">✕ もう一度</button>
+            </div>
           </div>
           <div style="font-size:1.15rem;font-weight:800;color:var(--primary);margin-bottom:2px;">${esc(selectedTerm.term)}</div>
           <div class="muted" style="font-size:0.8rem;margin-bottom:4px;">${esc(selectedTerm.reading)}</div>
@@ -2118,13 +2139,24 @@
         html += `</div>`;
       } else {
         const webUrl = `https://www.google.com/search?q=${encodeURIComponent('情報セキュリティマネジメント ' + q)}`;
+        const courseDomains = getCourseMeta().domains.filter((d) => d.id !== 'subject-b');
         html += `
           <div class="stat-box" style="margin-bottom:14px;">
-            <div style="font-weight:700;margin-bottom:6px;">アプリ内の用語カードに見つかりませんでした</div>
-            <p class="muted" style="margin-bottom:10px;">このキーワードを「調べた履歴」に残したり、そのままWeb検索して確認できます。</p>
-            <div class="btn-row">
-              <button class="btn btn-primary btn-sm" id="lookupSaveFreeBtn">📝 履歴にメモ保存</button>
-              <a class="btn btn-sm" href="${webUrl}" target="_blank" rel="noopener noreferrer" id="lookupWebBtn" style="text-decoration:none;">🌐 Googleで調べる</a>
+            <div style="font-weight:700;margin-bottom:6px;">「${esc(q)}」はまだ単語帳にありません</div>
+            <div class="btn-row" style="margin-bottom:10px;">
+              <button class="btn btn-primary btn-sm" id="lookupShowCreateBtn">＋ マイ単語カードを作る</button>
+              <button class="btn btn-sm" id="lookupSaveFreeBtn">📝 履歴にメモ</button>
+              <a class="btn btn-sm" href="${webUrl}" target="_blank" rel="noopener noreferrer" id="lookupWebBtn" style="text-decoration:none;">🌐 Google検索</a>
+            </div>
+            <div id="customCardFormBox" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+              <input type="text" id="ccTermInput" class="note-input" placeholder="用語名" value="${esc(q)}" />
+              <input type="text" id="ccReadInput" class="note-input" placeholder="読み・英語（任意）" />
+              <select id="ccDomainSel" class="input-select" style="width:100%;margin-bottom:10px;">
+                ${courseDomains.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('')}
+              </select>
+              <textarea id="ccMeaningInput" class="note-textarea" style="min-height:90px;margin-bottom:8px;" placeholder="意味・解説（Web検索で調べた内容や自分の理解をメモ）"></textarea>
+              <input type="text" id="ccTipInput" class="note-input" placeholder="試験ポイント・違い（任意）" />
+              <button type="button" class="btn btn-success btn-sm" id="ccSaveBtn">💾 単語帳へ追加する</button>
             </div>
           </div>
         `;
@@ -2214,10 +2246,37 @@
       });
     });
 
+    document.getElementById('lookupOpenInDeckBtn')?.addEventListener('click', (e) => {
+      jumpToTermCard(e.currentTarget.dataset.termId);
+    });
+
     document.getElementById('lookupMarkAgainBtn')?.addEventListener('click', (e) => {
       const tid = e.currentTarget.dataset.termId;
       window.IPAStorage.recordTerm(ui.course, tid, 'again');
       showToast('単語帳の「もう一度」に登録しました！');
+    });
+
+    document.getElementById('lookupShowCreateBtn')?.addEventListener('click', () => {
+      const box = document.getElementById('customCardFormBox');
+      if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
+    });
+
+    document.getElementById('ccSaveBtn')?.addEventListener('click', () => {
+      const term = document.getElementById('ccTermInput')?.value.trim();
+      const reading = document.getElementById('ccReadInput')?.value.trim();
+      const domain = document.getElementById('ccDomainSel')?.value;
+      const meaning = document.getElementById('ccMeaningInput')?.value.trim();
+      const tip = document.getElementById('ccTipInput')?.value.trim();
+      if (!term) { showToast('用語名を入力してください'); return; }
+      const created = window.IPAStorage.addCustomTerm(ui.course, { term, reading, domain, meaning, tip });
+      window.IPAStorage.recordLookup(ui.course, { termId: created.id, term: created.term, query: created.term });
+      ui.lookupSelectedTermId = created.id;
+      ui.lookupQuery = '';
+      const inp = document.getElementById('lookupInput');
+      if (inp) inp.value = '';
+      rebuildCardDeck(false);
+      showToast(`「${created.term}」をマイ単語カードに追加しました！`);
+      renderLookupBody();
     });
 
     document.getElementById('lookupSaveFreeBtn')?.addEventListener('click', () => {

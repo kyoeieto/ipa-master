@@ -67,7 +67,8 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
         mocks: [],     // [ { date, mode, total, correct, score1000, rate, domainStats, passed } ]
         studyTime: defaultStudyTime(),
         lookupHistory: [], // [ { key, termId, term, query, count, lastAt } ]
-        highlights: {}     // { itemId: [ { text, color } ] }
+        highlights: {},    // { itemId: [ { text, color } ] }
+        customTerms: []    // [ { id, domain, rank, term, reading, meaning, tip, createdAt } ]
       }
     }
   });
@@ -128,7 +129,43 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
     if (!state.courses[courseId].highlights || typeof state.courses[courseId].highlights !== 'object') {
       state.courses[courseId].highlights = {};
     }
+    if (!Array.isArray(state.courses[courseId].customTerms)) {
+      state.courses[courseId].customTerms = [];
+    }
     return state.courses[courseId];
+  }
+
+  function getCustomTerms(courseId) {
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    return c.customTerms;
+  }
+
+  function addCustomTerm(courseId, { term, reading, domain, rank, meaning, tip }) {
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    const created = {
+      id: 'custom_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+      domain: domain || 'sec-basic',
+      rank: rank || 'A',
+      term: String(term || '').trim(),
+      reading: String(reading || '').trim(),
+      meaning: String(meaning || '').trim() || '（解説メモ未記入）',
+      tip: String(tip || '').trim() || '自分で追加したマイ単語カード',
+      isCustom: true,
+      createdAt: Date.now()
+    };
+    c.customTerms.unshift(created);
+    save(state);
+    return created;
+  }
+
+  function deleteCustomTerm(courseId, termId) {
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    c.customTerms = c.customTerms.filter((t) => t.id !== termId);
+    save(state);
+    return c.customTerms;
   }
 
   function addHighlight(courseId, itemId, text, color = 'yellow') {
@@ -596,13 +633,19 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
         if (hMap.size > 0) highlights[iid] = Array.from(hMap.values());
       });
 
+      // customTerms（マイ単語カード）
+      const ctMap = new Map();
+      [...(rc.customTerms || []), ...(lc.customTerms || [])].forEach((ct) => ctMap.set(ct.id, ct));
+      const customTerms = Array.from(ctMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
       mergedCourses[cid] = {
         terms,
         questions,
         mocks,
         studyTime: { totalSec, dailySec, bySection, byDomain },
         lookupHistory,
-        highlights
+        highlights,
+        customTerms
       };
     });
 
@@ -654,6 +697,9 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
     addHighlight,
     removeHighlight,
     getHighlights,
+    getCustomTerms,
+    addCustomTerm,
+    deleteCustomTerm,
     getNotes,
     saveNote,
     deleteNote,
