@@ -1744,6 +1744,14 @@ mark.user-hl.hl-blue {
 .deep-step3 { border-left: 3px solid #34d399; }
 .deep-step3 .deep-block-title { color: #34d399; }
 
+.acronym-easy {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  margin: 2px 0 2px 2px;
+  line-height: 1.45;
+}
+
 .sync-dot.syncing {
   background: var(--warning);
 }

@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v45';
+  const APP_VERSION = 'v46';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -319,6 +319,7 @@
           ${list.slice(0, 6).map((m) => `
             <div class="acronym-row">
               <span class="acronym-abbr">${esc(m.abbr)}${m.read ? `［${esc(m.read)}］` : ''}${m.ja ? `（${esc(m.ja)}）` : ''}</span> ＝ <span class="acronym-full">${esc(m.full)}</span>
+              ${m.easy ? `<div class="acronym-easy">👉 ${esc(m.easy)}</div>` : ''}
               <span class="acronym-words">${esc(m.words)}</span>
             </div>
           `).join('')}
