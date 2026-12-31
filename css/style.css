@@ -56,13 +56,21 @@ button {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(11, 17, 32, 0.92);
+  background: rgba(11, 17, 32, 0.94);
   backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
-  padding: 10px 14px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) 10px calc(14px + env(safe-area-inset-left, 0px));
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+@media (display-mode: standalone) and (min-width: 720px) {
+  /* iPadOS PWAのステータスバー＆上部中央「•••」マルチタスクバー回避 */
+  .top-bar {
+    padding-top: max(30px, calc(12px + env(safe-area-inset-top, 0px)));
+  }
 }
 
 .top-row-main {
@@ -228,6 +236,8 @@ button {
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   box-shadow: 12px 0 36px rgba(0, 0, 0, 0.5);
 }
 
@@ -1072,13 +1082,14 @@ textarea.json-box {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 120;
   background: rgba(2, 6, 23, 0.72);
   backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: none;
   align-items: flex-end;
   justify-content: center;
-  padding: 0;
+  padding: env(safe-area-inset-top, 0px) 0 0;
 }
 
 .modal-backdrop.open {
@@ -1088,7 +1099,7 @@ textarea.json-box {
 @media (min-width: 680px) {
   .modal-backdrop {
     align-items: center;
-    padding: 20px;
+    padding: calc(20px + env(safe-area-inset-top, 0px)) 20px calc(20px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -1096,9 +1107,11 @@ textarea.json-box {
   width: 100%;
   max-width: 720px;
   max-height: 86vh;
+  max-height: 86dvh;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 18px 18px 0 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
