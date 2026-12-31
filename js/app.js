@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v43';
+  const APP_VERSION = 'v44';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -345,6 +345,50 @@
         <div class="diagram-svg-wrap">${diag.svg}</div>
       </div>
     ` : '';
+
+    // 重要度Sカード（SG）は「1.何を防ぐか → 2.どういう仕組みか → 3.似た技術との違い → 4.英語の正式名称」の4ステップ構成で表示
+    const sStudy = (window.SG_TERMS_S_STUDY && window.SG_TERMS_S_STUDY[card.id]) || null;
+    if (ui.course === 'sg' && card.rank === 'S') {
+      const step1Text = sStudy ? sStudy.prevents : (deep ? deep.intuition : card.meaning);
+      const step2Text = sStudy ? sStudy.mechanism : (deep ? deep.theory : card.meaning);
+      const step3Text = sStudy ? sStudy.diff : (deep ? `${deep.around} ${card.tip || ''}`.trim() : (card.tip || ''));
+      const oneLinerHtml = sStudy && sStudy.oneLiner ? `
+        <div class="s-oneliner-banner">
+          <div class="s-oneliner-label">⚡ まずは一言で覚える</div>
+          <div class="s-oneliner-text">${renderWithHighlights(sStudy.oneLiner, card.id)}</div>
+        </div>
+      ` : '';
+      const step4AcronymHtml = topAcronymHtml || bottomAcronymHtml
+        ? `${topAcronymHtml}${bottomAcronymHtml}`
+        : (card.reading ? `
+          <div class="deep-block deep-acronym">
+            <div class="deep-block-title">4. 🔤 英語の正式名称・読み</div>
+            <div class="acronym-row">${esc(card.reading)}</div>
+          </div>
+        ` : '');
+
+      return `
+        <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
+          ${oneLinerHtml}
+          ${diagramHtml}
+          <div class="deep-block deep-step1">
+            <div class="deep-block-title">1. 🛡️ 何を防ぐ／何のための技術か</div>
+            <div>${renderWithHighlights(step1Text, card.id)}</div>
+          </div>
+          <div class="deep-block deep-step2">
+            <div class="deep-block-title">2. ⚙️ どういう仕組みで防ぐのか</div>
+            <div>${renderWithHighlights(step2Text, card.id)}</div>
+          </div>
+          <div class="deep-block deep-step3">
+            <div class="deep-block-title">3. 🔀 似た技術との違い・ひっかけ</div>
+            <div>${renderWithHighlights(step3Text, card.id)}</div>
+            ${chipsHtml}
+          </div>
+          ${step4AcronymHtml}
+          ${renderHighlightManager(card.id)}
+        </div>
+      `;
+    }
 
     if (deep) {
       return `

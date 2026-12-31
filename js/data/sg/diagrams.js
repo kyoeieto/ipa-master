@@ -208,31 +208,30 @@ window.IPA_DIAGRAMS = (() => {
       </svg>`
     },
     mailauth: {
-      title: '📊 図解：送信ドメイン認証（SPF・DKIM・DMARC）',
-      svg: `<svg viewBox="0 0 440 185" xmlns="http://www.w3.org/2000/svg">
-        <rect width="440" height="185" rx="12" fill="#0b1120"/>
-        <rect x="16" y="24" width="124" height="72" rx="8" fill="#0c4a6e" stroke="#38bdf8"/>
-        <text x="78" y="46" text-anchor="middle" fill="#fff" font-size="12" font-weight="800">① SPF</text>
-        <text x="78" y="66" text-anchor="middle" fill="#bae6fd" font-size="10">送信元IPアドレスが</text>
-        <text x="78" y="82" text-anchor="middle" fill="#bae6fd" font-size="10">DNS登録済か検証</text>
-
-        <text x="152" y="66" text-anchor="middle" fill="#94a3b8" font-size="15" font-weight="800">＋</text>
-
-        <rect x="164" y="24" width="124" height="72" rx="8" fill="#312e81" stroke="#818cf8"/>
-        <text x="226" y="46" text-anchor="middle" fill="#fff" font-size="12" font-weight="800">② DKIM</text>
-        <text x="226" y="66" text-anchor="middle" fill="#c7d2fe" font-size="10">メールのディジタル署名</text>
-        <text x="226" y="82" text-anchor="middle" fill="#c7d2fe" font-size="10">をDNS公開鍵で検証</text>
-
-        <text x="300" y="66" text-anchor="middle" fill="#fbbf24" font-size="15" font-weight="800">→</text>
-
-        <rect x="312" y="24" width="112" height="72" rx="8" fill="#064e3b" stroke="#34d399"/>
-        <text x="368" y="46" text-anchor="middle" fill="#fff" font-size="12" font-weight="800">③ DMARC</text>
-        <text x="368" y="66" text-anchor="middle" fill="#a7f3d0" font-size="10">失敗時の扱い指定</text>
-        <text x="368" y="82" text-anchor="middle" fill="#a7f3d0" font-size="10">隔離/拒否＋報告</text>
-
-        <rect x="16" y="114" width="408" height="52" rx="8" fill="#162033" stroke="#26344d"/>
-        <text x="220" y="136" text-anchor="middle" fill="#fde047" font-size="11" font-weight="700">3つは競合ではなく「SPF＋DKIM の上に DMARC を載せる」連携！</text>
-        <text x="220" y="154" text-anchor="middle" fill="#94a3b8" font-size="10">※メール本文の暗号化は S/MIME、25番スパム送信規制は OP25B</text>
+      title: '✉️ 図解：手紙で覚える SPF・DKIM・DMARC',
+      svg: `<svg viewBox="0 0 440 225" xmlns="http://www.w3.org/2000/svg">
+        <rect width="440" height="225" rx="12" fill="#0b1120"/>
+        <!-- 封筒本体 -->
+        <rect x="88" y="48" width="264" height="122" rx="10" fill="#f5e6c8" stroke="#c7b28a" stroke-width="2"/>
+        <!-- 封筒のフラップ線 -->
+        <polyline points="90,52 220,122 350,52" fill="none" stroke="#c7b28a" stroke-width="2"/>
+        <line x1="90" y1="168" x2="178" y2="108" stroke="#d8c5a0" stroke-width="1.5"/>
+        <line x1="350" y1="168" x2="262" y2="108" stroke="#d8c5a0" stroke-width="1.5"/>
+        <!-- 差出場所ラベル（SPF） -->
+        <rect x="104" y="64" width="66" height="26" rx="5" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.5"/>
+        <text x="137" y="81" text-anchor="middle" fill="#1e3a8a" font-size="11" font-weight="800">差出場所</text>
+        <!-- 赤い封蝋スタンプ（DKIM） -->
+        <circle cx="220" cy="122" r="20" fill="#991b1b" stroke="#7f1d1d" stroke-width="2"/>
+        <circle cx="220" cy="122" r="13" fill="none" stroke="#fca5a5" stroke-width="1.5"/>
+        <!-- SPF引き出し線 -->
+        <polyline points="110,64 84,30 16,30" fill="none" stroke="#38bdf8" stroke-width="2.2"/>
+        <text x="16" y="23" fill="#38bdf8" font-size="12.5" font-weight="800">SPF：発送元（IP）</text>
+        <!-- DKIM引き出し線 -->
+        <polyline points="240,122 418,122 418,88" fill="none" stroke="#34d399" stroke-width="2.2"/>
+        <text x="422" y="80" text-anchor="end" fill="#34d399" font-size="12.5" font-weight="800">DKIM：封印・電子署名</text>
+        <!-- DMARC下部バー -->
+        <rect x="76" y="182" width="288" height="30" rx="8" fill="#2e2646" stroke="#818cf8" stroke-width="1.5"/>
+        <text x="220" y="201" text-anchor="middle" fill="#c7d2fe" font-size="12" font-weight="800">DMARC：受取・隔離・拒否のルール＋報告</text>
       </svg>`
     },
     cloud: {

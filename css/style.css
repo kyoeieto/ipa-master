@@ -1706,6 +1706,35 @@ mark.user-hl.hl-blue {
   line-height: 1.45;
 }
 
+/* 重要度Sカード専用：4ステップ学習スタイル */
+.s-oneliner-banner {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(129, 140, 248, 0.16));
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.s-oneliner-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--primary);
+  margin-bottom: 3px;
+}
+
+.s-oneliner-text {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1.5;
+}
+
+.deep-step1 { border-left: 3px solid #f59e0b; }
+.deep-step1 .deep-block-title { color: #fbbf24; }
+.deep-step2 { border-left: 3px solid #38bdf8; }
+.deep-step2 .deep-block-title { color: #38bdf8; }
+.deep-step3 { border-left: 3px solid #34d399; }
+.deep-step3 .deep-block-title { color: #34d399; }
+
 .sync-dot.syncing {
   background: var(--warning);
 }
