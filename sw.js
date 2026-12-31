@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ipa-master-v51';
+const CACHE_NAME = 'ipa-master-v52';
 const ASSETS = [
   './',
   './index.html',

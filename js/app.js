@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v51';
+  const APP_VERSION = 'v52';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -406,7 +406,7 @@
       ` : `<div>${renderWithHighlights(deep ? deep.intuition : card.meaning, card.id)}</div>`;
       const step2Text = sStudy ? sStudy.mechanism : (deep ? deep.theory : card.meaning);
       const step3Text = sStudy ? sStudy.diff : (deep ? `${deep.around} ${card.tip || ''}`.trim() : (card.tip || ''));
-      const diffLabel = step2Text ? '3. 🔀 似た用語との違い・ひっかけ' : '2. 🔀 似た用語との違い・ひっかけ';
+      const diffLabel = step2Text ? '3. 🔀 似た用語との違い・注意点' : '2. 🔀 似た用語との違い・注意点';
 
       return `
         <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
