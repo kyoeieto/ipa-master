@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v26';
+  const APP_VERSION = 'v27';
 
   const COURSE_DATA = {
     sg: {
@@ -296,7 +296,6 @@
       return `
         <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
           ${diagramHtml}
-          ${acronymHtml}
           <div class="deep-block deep-intuition">
             <div class="deep-block-title">💡 直感イメージ</div>
             <div>${renderWithHighlights(deep.intuition, card.id)}</div>
@@ -314,6 +313,7 @@
             <div class="deep-block-title">🎯 試験ポイント</div>
             <div>${renderWithHighlights(card.tip, card.id)}</div>
           </div>
+          ${acronymHtml}
           ${renderHighlightManager(card.id)}
         </div>
       `;
@@ -322,7 +322,6 @@
     return `
       <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
         ${diagramHtml}
-        ${acronymHtml}
         <div class="deep-block deep-theory">
           <div class="deep-block-title">📘 解説</div>
           <div>${renderWithHighlights(card.meaning, card.id)}</div>
@@ -337,6 +336,7 @@
             ${chipsHtml}
           </div>
         ` : ''}
+        ${acronymHtml}
         ${renderHighlightManager(card.id)}
       </div>
     `;
