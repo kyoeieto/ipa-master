@@ -1574,6 +1574,138 @@ mark.user-hl.hl-blue {
   box-shadow: 0 0 8px var(--success);
 }
 
+/* 単語カード裏面：AI質問＆Q&A記録 */
+.card-ai-box {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  text-align: left;
+  cursor: default;
+}
+
+.card-ai-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.card-ai-title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.card-ai-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.card-ai-item {
+  background: rgba(30, 41, 59, 0.78);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 9px 11px;
+}
+
+.card-ai-q-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.card-ai-q {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #fde68a;
+  line-height: 1.45;
+}
+
+.card-ai-del {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  padding: 2px 5px;
+  cursor: pointer;
+}
+
+.card-ai-del:hover {
+  color: var(--danger);
+}
+
+.card-ai-a {
+  font-size: 0.86rem;
+  color: var(--text);
+  line-height: 1.68;
+}
+
+.card-ai-meta {
+  margin-top: 5px;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.card-ai-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.card-ai-chip {
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: var(--primary);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.card-ai-chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.card-ai-form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.card-ai-input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-elev);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 16px;
+  outline: none;
+}
+
+.card-ai-input:focus {
+  border-color: var(--primary);
+}
+
+.card-ai-error {
+  margin-top: 7px;
+  font-size: 0.78rem;
+  color: var(--danger);
+  line-height: 1.45;
+}
+
 .sync-dot.syncing {
   background: var(--warning);
 }

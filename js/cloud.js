@@ -138,6 +138,37 @@ window.IPACloud = (() => {
     return true;
   }
 
+  async function askCardAI(payload) {
+    if (!client) throw new Error('オフラインのためAIに接続できません');
+    if (!currentUser) throw new Error('右上の「同期」からログインするとAIに質問できます');
+
+    const { data, error } = await client.functions.invoke('ask-card-ai', {
+      body: payload
+    });
+
+    if (error) {
+      let msg = error.message || 'AI呼び出しに失敗しました';
+      if (error.context && typeof error.context.json === 'function') {
+        try {
+          const errBody = await error.context.json();
+          if (errBody && errBody.error) msg = errBody.error;
+        } catch {}
+      }
+      if (msg.includes('Failed to send a request') || msg.includes('404')) {
+        msg = 'Supabase Edge Function（ask-card-ai）がまだ未設定です。セットアップ手順に沿ってデプロイしてください。';
+      }
+      throw new Error(msg);
+    }
+
+    if (data && data.error) {
+      throw new Error(data.error);
+    }
+    if (!data || !data.answer) {
+      throw new Error('AIから回答を取得できませんでした');
+    }
+    return data;
+  }
+
   return {
     init,
     getUser,
@@ -145,6 +176,7 @@ window.IPACloud = (() => {
     signIn,
     signOut,
     pull,
-    push
+    push,
+    askCardAI
   };
 })();

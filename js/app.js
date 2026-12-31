@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v39';
+  const APP_VERSION = 'v40';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -54,6 +54,8 @@
     cardDeck: [],
     cardIndex: 0,
     cardFlipped: false,
+    cardAiLoading: false,
+    cardAiError: '',
     // 科目A状態
     qaConfig: { mode: 'all', domain: 'all', count: 10 },
     qaSession: null,
@@ -965,8 +967,133 @@
         <div style="font-size:1.18rem;font-weight:800;color:var(--primary);margin-top:12px;">${esc(card.term)}</div>
         <div class="muted" style="font-size:0.8rem;">${esc(card.reading)}</div>
         ${renderTermRichBlocks(card)}
+        ${renderCardAiSection(card)}
       </div>
     `;
+  }
+
+  function formatAiAnswerHtml(text) {
+    const escaped = esc(String(text || ''));
+    return escaped
+      .replace(/\*\*(.+?)\*\*/g, '<strong class="kw-bold">$1</strong>')
+      .replace(/\n/g, '<br/>');
+  }
+
+  function renderCardAiSection(card) {
+    const qas = window.IPAStorage.getCardQas(ui.course, card.id);
+    const isSignedIn = !!(window.IPACloud && window.IPACloud.getUser());
+    return `
+      <div class="card-ai-box" id="cardAiBox">
+        <div class="card-ai-head">
+          <span class="card-ai-title">🤖 この用語についてAIに質問${qas.length > 0 ? `（記録 ${qas.length}件）` : ''}</span>
+          ${!isSignedIn ? `<span class="muted" style="font-size:0.72rem;">※右上の「同期」ログインで利用可</span>` : ''}
+        </div>
+
+        ${qas.length > 0 ? `
+          <div class="card-ai-list">
+            ${qas.map((item) => `
+              <div class="card-ai-item">
+                <div class="card-ai-q-row">
+                  <div class="card-ai-q">Q. ${esc(item.q)}</div>
+                  <button type="button" class="card-ai-del" data-del-card-qa="${esc(item.id)}" title="このQ&Aを削除">✕</button>
+                </div>
+                <div class="card-ai-a">${formatAiAnswerHtml(item.a)}</div>
+                <div class="card-ai-meta">${formatDateTime(item.createdAt)}${item.model ? ` ・ ${esc(item.model)}` : ''}</div>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+
+        <div class="card-ai-chips">
+          <button type="button" class="card-ai-chip" data-ai-quick="工場の業務にたとえてわかりやすく教えてください" ${ui.cardAiLoading ? 'disabled' : ''}>🏭 工場の例で</button>
+          <button type="button" class="card-ai-chip" data-ai-quick="似た用語との違いを簡潔に教えてください" ${ui.cardAiLoading ? 'disabled' : ''}>🔀 似た用語と違い</button>
+          <button type="button" class="card-ai-chip" data-ai-quick="試験ではどんなひっかけや問われ方をしやすいですか？" ${ui.cardAiLoading ? 'disabled' : ''}>📝 試験の狙われ方</button>
+        </div>
+
+        <div class="card-ai-form">
+          <input type="text" id="cardAiInput" class="card-ai-input" placeholder="疑問を入力（例：なぜこれが必要？）" ${ui.cardAiLoading ? 'disabled' : ''} />
+          <button type="button" class="btn btn-primary btn-sm" id="cardAiSendBtn" ${ui.cardAiLoading ? 'disabled' : ''}>
+            ${ui.cardAiLoading ? '回答中…' : '質問する'}
+          </button>
+        </div>
+        ${ui.cardAiError ? `<div class="card-ai-error">${esc(ui.cardAiError)}</div>` : ''}
+      </div>
+    `;
+  }
+
+  async function askCardAiQuestion(card, questionText) {
+    const q = String(questionText || '').trim();
+    if (!q || ui.cardAiLoading) return;
+    ui.cardAiLoading = true;
+    ui.cardAiError = '';
+    const box = document.getElementById('cardAiBox');
+    if (box) box.outerHTML = renderCardAiSection(card);
+    bindCardAiEvents(card);
+
+    try {
+      const course = getCourseMeta();
+      const history = window.IPAStorage.getCardQas(ui.course, card.id).slice(-4).map((x) => ({ q: x.q, a: x.a }));
+      const res = await window.IPACloud.askCardAI({
+        courseName: course.name,
+        term: card.term,
+        reading: card.reading || '',
+        meaning: card.meaning || '',
+        tip: card.tip || '',
+        question: q,
+        history
+      });
+      window.IPAStorage.addCardQa(ui.course, card.id, q, res.answer, res.model || 'gemini');
+      showToast('AIの回答をこのカードに記録しました');
+    } catch (err) {
+      ui.cardAiError = err.message || 'AIへの質問に失敗しました';
+    } finally {
+      ui.cardAiLoading = false;
+      const cur = ui.cardDeck[ui.cardIndex];
+      if (cur && cur.id === card.id && ui.cardFlipped) {
+        const curBox = document.getElementById('cardAiBox');
+        if (curBox) {
+          curBox.outerHTML = renderCardAiSection(cur);
+          bindCardAiEvents(cur);
+        }
+      }
+    }
+  }
+
+  function bindCardAiEvents(card) {
+    if (!card) return;
+    const send = () => {
+      const inp = document.getElementById('cardAiInput');
+      if (!inp) return;
+      askCardAiQuestion(card, inp.value);
+    };
+    document.getElementById('cardAiSendBtn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      send();
+    });
+    document.getElementById('cardAiInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        send();
+      }
+    });
+    document.querySelectorAll('#cardAiBox [data-ai-quick]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        askCardAiQuestion(card, btn.dataset.aiQuick);
+      });
+    });
+    document.querySelectorAll('#cardAiBox [data-del-card-qa]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.IPAStorage.deleteCardQa(ui.course, card.id, btn.dataset.delCardQa);
+        const curBox = document.getElementById('cardAiBox');
+        if (curBox) {
+          curBox.outerHTML = renderCardAiSection(card);
+          bindCardAiEvents(card);
+        }
+        showToast('Q&A記録を削除しました');
+      });
+    });
   }
 
   function flipCardInPlace() {
@@ -978,6 +1105,7 @@
       return;
     }
     ui.cardFlipped = !ui.cardFlipped;
+    ui.cardAiError = '';
     cardEl.classList.toggle('flipped', ui.cardFlipped);
     bodyEl.innerHTML = renderFlashcardBody(card);
     bodyEl.querySelectorAll('[data-jump-term]').forEach((btn) => {
@@ -986,6 +1114,7 @@
         openLookupWithTerm(btn.dataset.jumpTerm);
       });
     });
+    if (ui.cardFlipped) bindCardAiEvents(card);
     window.scrollTo(0, 0);
     requestAnimationFrame(() => window.scrollTo(0, 0));
   }
@@ -1046,11 +1175,14 @@
       render();
     });
     document.getElementById('flashcardEl')?.addEventListener('click', (e) => {
-      if (e.target.closest('[data-jump-term], mark.user-hl, .hl-manage-bar')) return;
+      if (e.target.closest('[data-jump-term], mark.user-hl, .hl-manage-bar, .card-ai-box')) return;
       const sel = window.getSelection();
       if (sel && !sel.isCollapsed) return;
       flipCardInPlace();
     });
+    if (ui.cardFlipped && ui.cardDeck[ui.cardIndex]) {
+      bindCardAiEvents(ui.cardDeck[ui.cardIndex]);
+    }
     document.querySelectorAll('#flashcardEl [data-jump-term]').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();

@@ -69,7 +69,8 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
         lookupHistory: [], // [ { key, termId, term, query, count, lastAt } ]
         highlights: {},    // { itemId: [ { text, color } ] }
         customTerms: [],   // [ { id, domain, rank, term, reading, meaning, tip, createdAt } ]
-        recalls: {}        // { qId: { status: 'ng'|'fuzzy'|'ok', count, lastAt } }
+        recalls: {},       // { qId: { status: 'ng'|'fuzzy'|'ok', count, lastAt } }
+        cardQas: {}        // { termId: [ { id, q, a, model, createdAt } ] }
       }
     }
   });
@@ -669,6 +670,18 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
         if (!rrec || (lrec.lastAt || 0) >= (rrec.lastAt || 0)) recalls[qid] = lrec;
       });
 
+      // cardQas（単語帳AI質問＆応答履歴）
+      const cardQas = {};
+      new Set([...Object.keys(lc.cardQas || {}), ...Object.keys(rc.cardQas || {})]).forEach((tid) => {
+        const qMap = new Map();
+        [...(rc.cardQas?.[tid] || []), ...(lc.cardQas?.[tid] || [])].forEach((item) => {
+          if (item && item.id) qMap.set(item.id, item);
+        });
+        if (qMap.size > 0) {
+          cardQas[tid] = Array.from(qMap.values()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        }
+      });
+
       mergedCourses[cid] = {
         terms,
         questions,
@@ -677,7 +690,8 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
         lookupHistory,
         highlights,
         customTerms,
-        recalls
+        recalls,
+        cardQas
       };
     });
 
@@ -690,6 +704,39 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
     };
     save(merged, true);
     return merged;
+  }
+
+  function getCardQas(courseId, termId) {
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    if (!c.cardQas) c.cardQas = {};
+    return Array.isArray(c.cardQas[termId]) ? c.cardQas[termId] : [];
+  }
+
+  function addCardQa(courseId, termId, q, a, model = '') {
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    if (!c.cardQas) c.cardQas = {};
+    if (!Array.isArray(c.cardQas[termId])) c.cardQas[termId] = [];
+    const item = {
+      id: 'qa_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      q: String(q || '').trim(),
+      a: String(a || '').trim(),
+      model: String(model || ''),
+      createdAt: Date.now()
+    };
+    c.cardQas[termId].push(item);
+    save(state);
+    return item;
+  }
+
+  function deleteCardQa(courseId, termId, qaId) {
+    const state = load();
+    const c = ensureCourse(state, courseId);
+    if (!c.cardQas || !Array.isArray(c.cardQas[termId])) return;
+    c.cardQas[termId] = c.cardQas[termId].filter((x) => x.id !== qaId);
+    if (c.cardQas[termId].length === 0) delete c.cardQas[termId];
+    save(state);
   }
 
   function exportJSON() {
@@ -734,6 +781,9 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
     deleteCustomTerm,
     recordRecall,
     getRecalls,
+    getCardQas,
+    addCardQa,
+    deleteCardQa,
     getNotes,
     saveNote,
     deleteNote,
