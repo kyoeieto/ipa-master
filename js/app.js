@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v47';
+  const APP_VERSION = 'v48';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -362,7 +362,7 @@
       </div>
     ` : '';
 
-    // 重要度Sカード（SG）は「表の英語（最上部）→ 1.目的と役割（願望→手段）→ 2.具体的な仕組み → 3.似た技術との違い → 解説内の略称」
+    // 重要度Sカード（SG）は「1.目的と役割（願望→手段）→ 表の英語の意味 → 図解 → 2.具体的な仕組み → 3.似た技術との違い → 解説内の略称」
     const sStudy = (window.SG_TERMS_S_STUDY && window.SG_TERMS_S_STUDY[card.id]) || null;
     if (ui.course === 'sg' && card.rank === 'S') {
       const isAttack = !!(sStudy && sStudy.kind === 'attack');
@@ -380,12 +380,12 @@
 
       return `
         <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
-          ${topAcronymHtml}
-          ${diagramHtml}
           <div class="deep-block deep-step1">
             <div class="deep-block-title">${step1Title}</div>
             ${step1Html}
           </div>
+          ${topAcronymHtml}
+          ${diagramHtml}
           <div class="deep-block deep-step2">
             <div class="deep-block-title">${step2Title}</div>
             <div>${renderWithHighlights(step2Text, card.id)}</div>
