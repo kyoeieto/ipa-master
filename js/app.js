@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v31';
+  const APP_VERSION = 'v32';
 
   const COURSE_DATA = {
     sg: {
@@ -58,7 +58,9 @@
     pendingHighlight: null, // { itemId, text }
     // メモ帳状態
     noteSelectedId: null,
-    noteEditing: false
+    noteEditing: false,
+    // ハイライト一覧フィルタ
+    hlColorFilter: 'all'
   };
 
   function formatDuration(sec) {
@@ -422,6 +424,10 @@
         main.innerHTML = renderMock();
         bindMockEvents();
         break;
+      case 'highlights':
+        main.innerHTML = renderHighlightsView();
+        bindHighlightsEvents();
+        break;
       case 'notes':
         main.innerHTML = renderNotes();
         bindNotesEvents();
@@ -623,6 +629,7 @@
           <button class="btn btn-warning" id="quickWeak" ${a.weakIds.length === 0 ? 'disabled' : ''}>🔁 苦手問題を復習 (${a.weakIds.length})</button>
           <button class="btn btn-success" id="quickMock">⏱️ 本番模擬試験</button>
           <button class="btn" id="quickLookup">🔍 用語を調べる</button>
+          <button class="btn" id="quickHighlights">🖍 ハイライト一覧</button>
           <button class="btn" id="quickNotes">📝 メモ帳</button>
         </div>
       </section>
@@ -709,6 +716,7 @@
     });
     document.getElementById('quickMock')?.addEventListener('click', () => setView('mock'));
     document.getElementById('quickLookup')?.addEventListener('click', () => openLookupModal());
+    document.getElementById('quickHighlights')?.addEventListener('click', () => setView('highlights'));
     document.getElementById('quickNotes')?.addEventListener('click', () => setView('notes'));
     document.getElementById('openSettingsBtn')?.addEventListener('click', () => setView('settings'));
 
@@ -1780,6 +1788,105 @@
       ui.mockSession = null;
       setView('home');
     });
+  }
+
+  // =========================================================
+  // ハイライト一覧（引いた蛍光ペンをまとめて確認＆単語帳へジャンプ）
+  // =========================================================
+  function renderHighlightsView() {
+    const state = window.IPAStorage.load();
+    const hlMap = (state.courses[ui.course] && state.courses[ui.course].highlights) || {};
+    const data = getCourseData();
+    const termById = new Map((data.terms || []).map((t) => [t.id, t]));
+    const qById = new Map([...(data.qa || []), ...(data.qb || [])].map((q) => [q.id, q]));
+
+    const entries = [];
+    Object.entries(hlMap).forEach(([itemId, list]) => {
+      const filtered = (list || []).filter((h) => ui.hlColorFilter === 'all' || h.color === ui.hlColorFilter);
+      if (filtered.length === 0) return;
+      const term = termById.get(itemId);
+      const q = qById.get(itemId);
+      entries.push({
+        itemId,
+        kind: term ? 'term' : (q ? 'question' : 'other'),
+        title: term ? term.term : (q ? (q.title || q.q.slice(0, 46) + (q.q.length > 46 ? '…' : '')) : itemId),
+        domain: term ? term.domain : (q ? q.domain : null),
+        highlights: filtered
+      });
+    });
+
+    const totalMarks = entries.reduce((sum, e) => sum + e.highlights.length, 0);
+
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">🖍 ハイライト一覧（${totalMarks}件）</h2>
+          <div class="btn-row">
+            <button class="btn btn-sm ${ui.hlColorFilter === 'all' ? 'btn-primary' : ''}" data-hl-filter="all">すべて</button>
+            <button class="btn btn-sm ${ui.hlColorFilter === 'yellow' ? 'hl-pick-yellow' : ''}" data-hl-filter="yellow">黄</button>
+            <button class="btn btn-sm ${ui.hlColorFilter === 'pink' ? 'hl-pick-pink' : ''}" data-hl-filter="pink">ピンク</button>
+            <button class="btn btn-sm ${ui.hlColorFilter === 'blue' ? 'hl-pick-blue' : ''}" data-hl-filter="blue">青</button>
+          </div>
+        </div>
+
+        ${entries.length === 0 ? `
+          <div style="text-align:center;padding:30px 12px;">
+            <p class="muted" style="margin-bottom:12px;">該当するハイライトはまだありません。<br/>単語帳の裏面や解説で文字を選択すると、ここに自動でまとまります。</p>
+            <button class="btn btn-primary" id="hlGoCardsBtn">🃏 単語帳を開く</button>
+          </div>
+        ` : `
+          <div class="domain-list">
+            ${entries.map((e) => `
+              <div class="stat-box" style="padding:14px;">
+                <div class="panel-header" style="margin-bottom:8px;">
+                  <div>
+                    ${e.domain ? `<span class="badge badge-b" style="margin-right:6px;">${esc(domainName(e.domain))}</span>` : ''}
+                    <strong style="font-size:0.96rem;">${esc(e.title)}</strong>
+                  </div>
+                  ${e.kind === 'term' ? `
+                    <div class="btn-row">
+                      <button class="btn btn-sm" data-hl-open-lookup="${esc(e.itemId)}">🔍 詳細</button>
+                      <button class="btn btn-sm btn-primary" data-hl-jump-card="${esc(e.itemId)}">🃏 単語帳へ</button>
+                    </div>
+                  ` : ''}
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                  ${e.highlights.map((h) => {
+                    const color = ['yellow', 'pink', 'blue'].includes(h.color) ? h.color : 'yellow';
+                    return `
+                      <span class="hl-chip hl-${color}" style="font-size:0.84rem;padding:5px 10px;cursor:default;">
+                        <span>${esc(h.text)}</span>
+                        <button type="button" data-remove-hl-item="${esc(e.itemId)}" data-remove-hl-text="${esc(h.text)}" style="background:none;border:none;color:inherit;font-weight:900;cursor:pointer;margin-left:4px;" title="消す">✕</button>
+                      </span>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `}
+      </section>
+    `;
+  }
+
+  function bindHighlightsEvents() {
+    document.querySelectorAll('[data-hl-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ui.hlColorFilter = btn.dataset.hlFilter;
+        render();
+      });
+    });
+    document.querySelectorAll('[data-hl-jump-card]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        jumpToTermCard(btn.dataset.hlJumpCard);
+      });
+    });
+    document.querySelectorAll('[data-hl-open-lookup]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openLookupWithTerm(btn.dataset.hlOpenLookup);
+      });
+    });
+    document.getElementById('hlGoCardsBtn')?.addEventListener('click', () => setView('cards'));
   }
 
   // =========================================================
