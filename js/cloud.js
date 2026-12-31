@@ -160,13 +160,21 @@ window.IPACloud = (() => {
       throw new Error(msg);
     }
 
-    if (data && data.error) {
-      throw new Error(data.error);
+    let parsed = data;
+    if (typeof parsed === 'string') {
+      try {
+        parsed = JSON.parse(parsed);
+      } catch {}
     }
-    if (!data || !data.answer) {
-      throw new Error('AIから回答を取得できませんでした');
+
+    if (parsed && parsed.error) {
+      throw new Error(parsed.error);
     }
-    return data;
+    if (!parsed || !parsed.answer) {
+      const preview = typeof data === 'string' ? data.slice(0, 120) : JSON.stringify(data || null).slice(0, 120);
+      throw new Error(`AIから回答を取得できませんでした（応答: ${preview}）`);
+    }
+    return parsed;
   }
 
   return {
