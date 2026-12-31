@@ -116,6 +116,13 @@ button {
   color: var(--text);
 }
 
+.brand-ver {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
 .brand-sub {
   font-size: 0.72rem;
   color: var(--text-muted);

@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v33';
+  const APP_VERSION = 'v34';
 
   const COURSE_DATA = {
     sg: {
@@ -379,6 +379,8 @@
       ui.mockSession = null;
     }
     ui.view = view;
+    const verEl = document.getElementById('brandVer');
+    if (verEl) verEl.textContent = APP_VERSION;
     syncNavUI();
     render();
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -395,6 +397,8 @@
     ui.qaSession = null;
     ui.qbSession = null;
     ui.cardDeck = [];
+    const verEl = document.getElementById('brandVer');
+    if (verEl) verEl.textContent = APP_VERSION;
     syncNavUI();
     render();
   }
@@ -2699,6 +2703,8 @@
       }).catch(() => {});
     }
 
+    const verEl = document.getElementById('brandVer');
+    if (verEl) verEl.textContent = APP_VERSION;
     syncNavUI();
     updateStudyLiveBadge();
     render();

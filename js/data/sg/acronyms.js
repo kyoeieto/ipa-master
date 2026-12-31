@@ -124,5 +124,18 @@ window.SG_ACRONYMS = [
   { abbr: 'サイロ化', ja: '縦割り孤立状態', full: 'Silo', words: '農場の穀物貯蔵塔（サイロ）のように、部署ごとにデータが孤立して連携できない状態' },
   { abbr: 'ジェイルブレイク', ja: '安全制限の突破（脱獄）', full: 'Jailbreak', words: 'jail（牢獄）＋ break（破る）＝ AIや端末にかけられた安全制限を回避すること' },
   { abbr: 'リプレイ', ja: '再送（録音再生）', full: 'Replay', words: '盗聴した認証データをそのまま再生（再送信）してなりすます手口' },
-  { abbr: 'ファジング', ja: '異常データ大量入力テスト', full: 'Fuzzing', words: 'fuzz（綿ぼこり・曖昧なノイズ）＝ 予測不能な異常データを大量投入して脆弱性を探す' }
+  { abbr: 'ファジング', ja: '異常データ大量入力テスト', full: 'Fuzzing', words: 'fuzz（綿ぼこり・曖昧なノイズ）＝ 予測不能な異常データを大量投入して脆弱性を探す' },
+  { abbr: 'ブルートフォース', ja: '力づく・総当たり', full: 'Brute Force', words: 'brute（荒々しい・獣のような）＋ force（力）＝ 全パターンを力業で片っ端から試す攻撃' },
+  { abbr: 'ランサム', ja: '身代金', full: 'Ransom', words: '誘拐事件の「身代金」が語源。データを暗号化して復元と引き換えに金銭を要求' },
+  { abbr: 'マルウェア', ja: '悪意あるソフトの総称', full: 'Malware', words: 'malicious（悪意のある）＋ software（ソフト）の造語。ウイルス・ワーム・トロイ等の総称' },
+  { abbr: 'フィッシング', ja: '詐欺サイトへの釣り', full: 'Phishing', words: '魚釣り（fishing）の綴りをもじった造語。偽メールを餌にしてIDやパスワードを釣り上げる' },
+  { abbr: 'ゼロデイ', ja: 'パッチ提供前（0日目）', full: 'Zero-Day', words: '脆弱性の修正パッチが出る前の「猶予0日」の状態で狙い撃ちする攻撃' },
+  { abbr: 'ガバナンス', ja: '企業統治・方向づけ', full: 'Governance', words: 'govern（統治する・舵を取る）＝ 経営陣が組織の方向を決め適切に監視すること' },
+  { abbr: 'コンプライアンス', ja: '法令・倫理の遵守', full: 'Compliance', words: 'comply（従う・応じる）＝ 法律だけでなく社内規程や社会倫理まで守ること' },
+  { abbr: 'アセスメント', ja: '評価・査定', full: 'Assessment', words: '現状の危険度や影響度を客観的に調べて評価すること（リスク特定→分析→評価）' },
+  { abbr: 'インシデント', ja: '事故・異常事案', full: 'Incident', words: '本来の業務やセキュリティを脅かす望ましくない出来事・障害・攻撃事案' },
+  { abbr: 'クラッシング', ja: '資源投入による納期短縮', full: 'Crashing', words: 'crash（突貫で押し込む）＝ 人員や予算を追加してクリティカルパスを強引に縮める' },
+  { abbr: 'ファストトラッキング', ja: '並行実施による納期短縮', full: 'Fast Tracking', words: 'fast track（早道）＝ 本来順番に行う工程を重ねて同時並行で進める手法' },
+  { abbr: 'ゼロトラスト', ja: '一切信頼しない前提', full: 'Zero Trust', words: '社内ネットワークでも信頼ゼロ（Zero Trust）とし、毎回認証・検証する現代の防御思想' },
+  { abbr: 'ステルス', ja: '隠密・姿を隠す', full: 'Stealth', words: 'レーダーに映らないステルス機が語源。Wi-FiのESS-IDを隠す機能など' }
 ];
