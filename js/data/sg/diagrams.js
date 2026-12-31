@@ -330,14 +330,14 @@ window.IPA_DIAGRAMS = (() => {
   const MAP = {
     t001: 'cia', t002: 'cia',
     t010: 'crypto', t011: 'crypto', t012: 'crypto', t057: 'crypto',
-    t031: 'dmz', t032: 'dmz', t033: 'dmz', t034: 'dmz',
+    t031: 'dmz', t032: 'dmz', t033: 'dmz', t034: 'dmz', t378: 'dmz', t379: 'dmz',
     t169: 'handshake', t212: 'handshake', t136: 'handshake',
     t036: 'webatk', t037: 'webatk', t038: 'webatk',
     t156: 'mitm', t157: 'mitm', t121: 'mitm',
     t060: 'backup', t270: 'backup', t109: 'backup',
     t019: 'risk', t020: 'risk', t100: 'risk', t114: 'risk',
     t045: 'privacy', t046: 'privacy', t111: 'privacy',
-    t039: 'mailauth', t170: 'mailauth', t139: 'mailauth',
+    t039: 'mailauth', t170: 'mailauth', t139: 'mailauth', t375: 'mailauth', t376: 'mailauth', t377: 'mailauth',
     t064: 'cloud', t141: 'cloud', t304: 'cloud',
     am_t04: 'evm', am_t11: 'threelines', t070: 'threelines'
   };

@@ -34,6 +34,7 @@
     // 単語帳状態
     cardFilter: { domain: 'all', status: 'all', rank: 'all', kind: 'all' },
     cardFilterOpen: false,
+    cardStrictMode: false, // true: 表面の日本語ヒントや読みを隠して英単語/用語名のみでチェック
     cardDeck: [],
     cardIndex: 0,
     cardFlipped: false,
@@ -788,6 +789,9 @@
           <button type="button" class="btn btn-sm filter-toggle-btn" id="cardFilterToggleBtn">
             ⚙️ 絞り込み：<span style="color:var(--primary);">${esc(filterSummary)}</span> ${ui.cardFilterOpen ? '▴' : '▾'}
           </button>
+          <button type="button" class="btn btn-sm ${ui.cardStrictMode ? 'btn-warning' : ''}" id="cardStrictBtn" title="表面の日本語訳や読みヒントを隠してガチチェック">
+            ${ui.cardStrictMode ? '🎯 ヒント隠中' : '🎯 ガチ'}
+          </button>
           <button type="button" class="btn btn-sm" id="cardShuffleBtn">🔀</button>
         </div>
 
@@ -856,14 +860,23 @@
     `;
   }
 
+  function stripParentheticalHint(termStr) {
+    // 「CRL（証明書失効リスト）」→「CRL」のようにカッコ内の日本語補足を隠す（全文字が消えない場合のみ）
+    const stripped = String(termStr || '').replace(/（[^）]*）/g, '').replace(/\([^)]*\)/g, '').trim();
+    return stripped.length >= 2 ? stripped : termStr;
+  }
+
   function renderFlashcardBody(card) {
     if (!ui.cardFlipped) {
+      const displayTerm = ui.cardStrictMode ? stripParentheticalHint(card.term) : card.term;
       return `
         <div>
-          <div class="card-term">${esc(card.term)}</div>
-          <div class="card-reading">${esc(card.reading)}</div>
+          <div class="card-term">${esc(displayTerm)}</div>
+          ${ui.cardStrictMode
+            ? `<div class="card-reading" style="color:var(--warning);">🎯 ヒント隠し中：自分の言葉で説明してみよう</div>`
+            : `<div class="card-reading">${esc(card.reading)}</div>`}
         </div>
-        <div class="card-tap-hint">タップ（または Space キー）で解説を表示</div>
+        <div class="card-tap-hint">タップ（または Space キー）で答え・解説を表示</div>
       `;
     }
     return `
@@ -912,6 +925,11 @@
   function bindCardEvents() {
     document.getElementById('cardFilterToggleBtn')?.addEventListener('click', () => {
       ui.cardFilterOpen = !ui.cardFilterOpen;
+      render();
+    });
+    document.getElementById('cardStrictBtn')?.addEventListener('click', () => {
+      ui.cardStrictMode = !ui.cardStrictMode;
+      showToast(ui.cardStrictMode ? 'ガチチェックON：表面の日本語ヒントを隠します' : '通常表示に戻しました');
       render();
     });
     document.getElementById('cardDomainSel')?.addEventListener('change', (e) => {
