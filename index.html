@@ -29,6 +29,10 @@
       <div class="top-right-group">
         <button class="lookup-trigger-btn" id="openLookupBtn" title="気になる用語を調べる（履歴保存）">🔍 調べる</button>
         <button class="lookup-trigger-btn note-trigger-btn" id="openNotesBtn" title="メモ帳（追加・確認）">📝 メモ</button>
+        <button class="lookup-trigger-btn cloud-trigger-btn" id="openCloudBtn" title="クラウド同期（Pixel/iPhone/iPad）">
+          <span class="sync-dot" id="cloudSyncDot"></span>
+          <span id="cloudBtnLabel">同期</span>
+        </button>
         <div class="study-live-pill" id="studyLivePill" title="今日の学習時間（自動計測中）">
           <span class="live-dot" id="studyLiveDot"></span>
           <span id="studyLiveText">今日 0分</span>
@@ -120,12 +124,43 @@
     <button class="hl-pick-btn" id="hlCancelBtn">✕</button>
   </div>
 
+  <!-- クラウド同期モーダル -->
+  <div class="modal-backdrop" id="cloudModal" aria-hidden="true">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="クラウド同期" style="max-width:460px;">
+      <div class="modal-head">
+        <div style="font-weight:800;font-size:1rem;">☁️ クラウド同期（Pixel・iPhone・iPad）</div>
+        <button class="btn btn-sm" id="closeCloudBtn">✕ 閉じる</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted" style="margin-bottom:12px;">
+          <code>IRON LOG</code>・<code>葉隠</code>・<code>Morning Reader</code> と同じアカウントでログインすると、勉強時間・単語判定・ハイライト・メモ帳が全端末で自動同期されます。
+        </p>
+        <div id="cloudStatusBox" class="stat-box" style="margin-bottom:14px;font-size:0.86rem;">未ログイン（この端末のみ保存中）</div>
+        <form id="cloudLoginForm">
+          <label class="muted" style="display:block;margin-bottom:4px;">メールアドレス</label>
+          <input type="email" id="cloudEmailInput" class="note-input" autocomplete="username" required />
+          <label class="muted" style="display:block;margin-bottom:4px;">パスワード</label>
+          <input type="password" id="cloudPassInput" class="note-input" autocomplete="current-password" required />
+          <button type="submit" class="btn btn-primary" style="width:100%;">ログインして自動同期を開始</button>
+        </form>
+        <div id="cloudSignedInBox" style="display:none;">
+          <div class="btn-row" style="flex-direction:column;">
+            <button type="button" class="btn btn-primary" id="cloudSyncNowBtn" style="width:100%;">🔄 今すぐ最新を同期する</button>
+            <button type="button" class="btn btn-danger" id="cloudLogoutBtn" style="width:100%;">ログアウト</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- トースト通知 -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <!-- データ＆ロジック読み込み -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./js/courses.js"></script>
   <script src="./js/storage.js"></script>
+  <script src="./js/cloud.js"></script>
   <script src="./js/data/sg/terms.js"></script>
   <script src="./js/data/sg/terms-deep.js"></script>
   <script src="./js/data/sg/terms-index1.js"></script>

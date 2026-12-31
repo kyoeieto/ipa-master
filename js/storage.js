@@ -83,9 +83,16 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
     }
   }
 
-  function save(state) {
+  let onChangeListener = null;
+
+  function setOnChange(fn) {
+    onChangeListener = typeof fn === 'function' ? fn : null;
+  }
+
+  function save(state, silent = false) {
     try {
       localStorage.setItem(KEY, JSON.stringify(state));
+      if (!silent && onChangeListener) onChangeListener(state);
     } catch (e) {
       console.warn('localStorage save failed', e);
     }
@@ -494,6 +501,122 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
     return state.notes;
   }
 
+  // クラウドデータとローカルデータを安全にマージ（0秒や空データで上書きされない）
+  function mergeFromCloud(remote) {
+    if (!remote || typeof remote !== 'object') return load();
+    const local = load();
+
+    // dailyLog（日別解答数）
+    const mergedDailyLog = { ...(remote.dailyLog || {}), ...(local.dailyLog || {}) };
+    Object.keys(mergedDailyLog).forEach((d) => {
+      mergedDailyLog[d] = Math.max(local.dailyLog?.[d] || 0, remote.dailyLog?.[d] || 0);
+    });
+
+    // streak
+    const lStreak = local.streak || { count: 0, lastDate: null };
+    const rStreak = remote.streak || { count: 0, lastDate: null };
+    const mergedStreak = (rStreak.lastDate || '') > (lStreak.lastDate || '')
+      ? rStreak
+      : (lStreak.lastDate === rStreak.lastDate
+        ? { count: Math.max(lStreak.count || 0, rStreak.count || 0), lastDate: lStreak.lastDate }
+        : lStreak);
+
+    // notes（IDごとに新しい方を採用）
+    const noteMap = new Map();
+    (Array.isArray(remote.notes) ? remote.notes : []).forEach((n) => noteMap.set(n.id, n));
+    (Array.isArray(local.notes) ? local.notes : []).forEach((n) => {
+      const prev = noteMap.get(n.id);
+      if (!prev || (n.updatedAt || 0) >= (prev.updatedAt || 0)) noteMap.set(n.id, n);
+    });
+    const mergedNotes = Array.from(noteMap.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+    // courses
+    const courseIds = new Set([...Object.keys(local.courses || {}), ...Object.keys(remote.courses || {})]);
+    const mergedCourses = {};
+    courseIds.forEach((cid) => {
+      const lc = ensureCourse({ courses: { [cid]: local.courses?.[cid] } }, cid);
+      const rc = ensureCourse({ courses: { [cid]: remote.courses?.[cid] } }, cid);
+
+      // terms
+      const terms = { ...rc.terms };
+      Object.entries(lc.terms || {}).forEach(([tid, lt]) => {
+        const rt = terms[tid];
+        if (!rt || (lt.lastAt || 0) >= (rt.lastAt || 0)) terms[tid] = lt;
+      });
+
+      // questions
+      const questions = { ...rc.questions };
+      Object.entries(lc.questions || {}).forEach(([qid, lq]) => {
+        const rq = questions[qid];
+        if (!rq || (lq.lastAt || 0) >= (rq.lastAt || 0)) questions[qid] = lq;
+      });
+
+      // mocks（日付＋モードで重複排除）
+      const mockMap = new Map();
+      [...(rc.mocks || []), ...(lc.mocks || [])].forEach((m) => {
+        mockMap.set(`${m.date}_${m.mode}_${m.score1000}`, m);
+      });
+      const mocks = Array.from(mockMap.values()).slice(0, 30);
+
+      // studyTime（大きい方を採用して学習時間の消失を防ぐ）
+      const dailySec = {};
+      new Set([...Object.keys(lc.studyTime.dailySec || {}), ...Object.keys(rc.studyTime.dailySec || {})]).forEach((d) => {
+        dailySec[d] = Math.max(lc.studyTime.dailySec?.[d] || 0, rc.studyTime.dailySec?.[d] || 0);
+      });
+      const bySection = { cards: 0, qa: 0, qb: 0, mock: 0 };
+      Object.keys(bySection).forEach((s) => {
+        bySection[s] = Math.max(lc.studyTime.bySection?.[s] || 0, rc.studyTime.bySection?.[s] || 0);
+      });
+      const byDomain = {};
+      new Set([...Object.keys(lc.studyTime.byDomain || {}), ...Object.keys(rc.studyTime.byDomain || {})]).forEach((d) => {
+        byDomain[d] = Math.max(lc.studyTime.byDomain?.[d] || 0, rc.studyTime.byDomain?.[d] || 0);
+      });
+      const sumDaily = Object.values(dailySec).reduce((a, b) => a + b, 0);
+      const totalSec = Math.max(lc.studyTime.totalSec || 0, rc.studyTime.totalSec || 0, sumDaily);
+
+      // lookupHistory
+      const lMap = new Map();
+      [...(rc.lookupHistory || []), ...(lc.lookupHistory || [])].forEach((h) => {
+        const prev = lMap.get(h.key);
+        if (!prev) lMap.set(h.key, { ...h });
+        else {
+          lMap.set(h.key, {
+            ...(h.lastAt >= prev.lastAt ? h : prev),
+            count: Math.max(h.count || 1, prev.count || 1)
+          });
+        }
+      });
+      const lookupHistory = Array.from(lMap.values()).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)).slice(0, 60);
+
+      // highlights
+      const highlights = {};
+      new Set([...Object.keys(lc.highlights || {}), ...Object.keys(rc.highlights || {})]).forEach((iid) => {
+        const hMap = new Map();
+        [...(rc.highlights?.[iid] || []), ...(lc.highlights?.[iid] || [])].forEach((h) => hMap.set(h.text, h));
+        if (hMap.size > 0) highlights[iid] = Array.from(hMap.values());
+      });
+
+      mergedCourses[cid] = {
+        terms,
+        questions,
+        mocks,
+        studyTime: { totalSec, dailySec, bySection, byDomain },
+        lookupHistory,
+        highlights
+      };
+    });
+
+    const merged = {
+      ...local,
+      streak: mergedStreak,
+      dailyLog: mergedDailyLog,
+      notes: mergedNotes,
+      courses: mergedCourses
+    };
+    save(merged, true);
+    return merged;
+  }
+
   function exportJSON() {
     return JSON.stringify(load(), null, 2);
   }
@@ -516,6 +639,8 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
   return {
     load,
     save,
+    setOnChange,
+    mergeFromCloud,
     recordTerm,
     recordAnswer,
     toggleWeak,

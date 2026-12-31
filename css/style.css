@@ -1413,6 +1413,30 @@ mark.user-hl.hl-blue {
   margin: 6px 0;
 }
 
+/* クラウド同期ボタン */
+.cloud-trigger-btn {
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.4);
+  color: var(--text);
+}
+
+.sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.sync-dot.on {
+  background: var(--success);
+  box-shadow: 0 0 8px var(--success);
+}
+
+.sync-dot.syncing {
+  background: var(--warning);
+}
+
+
 
 
 

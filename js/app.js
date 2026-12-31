@@ -2155,6 +2155,86 @@
   }
 
   // =========================================================
+  // クラウド自動同期（Supabase）
+  // =========================================================
+  let cloudPushTimer = null;
+  let isCloudSyncing = false;
+
+  function openCloudModal() {
+    const m = document.getElementById('cloudModal');
+    if (m) {
+      m.classList.add('open');
+      m.setAttribute('aria-hidden', 'false');
+    }
+    updateCloudUI();
+  }
+
+  function closeCloudModal() {
+    const m = document.getElementById('cloudModal');
+    if (m) {
+      m.classList.remove('open');
+      m.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  function updateCloudUI(statusInfo) {
+    const user = window.IPACloud?.getUser();
+    const dot = document.getElementById('cloudSyncDot');
+    const label = document.getElementById('cloudBtnLabel');
+    const statusBox = document.getElementById('cloudStatusBox');
+    const loginForm = document.getElementById('cloudLoginForm');
+    const signedInBox = document.getElementById('cloudSignedInBox');
+
+    if (dot) {
+      dot.classList.toggle('on', !!user && statusInfo?.status !== 'syncing');
+      dot.classList.toggle('syncing', statusInfo?.status === 'syncing');
+    }
+    if (label) {
+      label.textContent = statusInfo?.status === 'syncing' ? '同期中' : (user ? '同期中✓' : '同期');
+    }
+    if (loginForm) loginForm.style.display = user ? 'none' : 'block';
+    if (signedInBox) signedInBox.style.display = user ? 'block' : 'none';
+
+    if (statusBox) {
+      if (user) {
+        const last = window.IPACloud.getLastSyncedAt();
+        const tStr = last ? `${String(last.getHours()).padStart(2, '0')}:${String(last.getMinutes()).padStart(2, '0')}:${String(last.getSeconds()).padStart(2, '0')}` : '同期準備中';
+        statusBox.innerHTML = `<strong style="color:var(--success);">● 自動同期ON</strong><br/>アカウント: ${esc(user.email || '')}<br/>最終同期: ${esc(tStr)}`;
+      } else if (statusInfo?.status === 'offline') {
+        statusBox.textContent = 'オフライン（オンライン復帰時に自動接続します）';
+      } else {
+        statusBox.textContent = '未ログイン（この端末のみ保存中）';
+      }
+    }
+  }
+
+  async function syncWithCloud(showFeedback = false) {
+    if (!window.IPACloud || !window.IPACloud.getUser() || isCloudSyncing) return;
+    isCloudSyncing = true;
+    try {
+      const remote = await window.IPACloud.pull();
+      const merged = window.IPAStorage.mergeFromCloud(remote);
+      await window.IPACloud.push(merged);
+      updateStudyLiveBadge();
+      render();
+      if (showFeedback) showToast('クラウドと同期しました！');
+    } catch (e) {
+      if (showFeedback) showToast('同期エラー：' + (e.message || '接続に失敗しました'));
+    } finally {
+      isCloudSyncing = false;
+      updateCloudUI();
+    }
+  }
+
+  function scheduleCloudPush() {
+    if (!window.IPACloud || !window.IPACloud.getUser()) return;
+    clearTimeout(cloudPushTimer);
+    cloudPushTimer = setTimeout(() => {
+      syncWithCloud(false);
+    }, 2500);
+  }
+
+  // =========================================================
   // 初期化・グローバルイベント
   // =========================================================
   function init() {
@@ -2185,9 +2265,57 @@
       btn.addEventListener('click', () => setView(btn.dataset.view));
     });
 
-    // 用語検索モーダル・メモ帳ボタン
+    // 用語検索モーダル・メモ帳ボタン・クラウド同期ボタン
     document.getElementById('openLookupBtn')?.addEventListener('click', () => openLookupModal());
     document.getElementById('openNotesBtn')?.addEventListener('click', () => setView('notes'));
+    document.getElementById('openCloudBtn')?.addEventListener('click', openCloudModal);
+    document.getElementById('closeCloudBtn')?.addEventListener('click', closeCloudModal);
+    document.getElementById('cloudModal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'cloudModal') closeCloudModal();
+    });
+    document.getElementById('cloudLoginForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('cloudEmailInput')?.value.trim();
+      const pass = document.getElementById('cloudPassInput')?.value;
+      try {
+        await window.IPACloud.signIn(email, pass);
+        showToast('ログインしました！データを同期します…');
+        await syncWithCloud(true);
+        closeCloudModal();
+      } catch (err) {
+        alert('ログイン失敗：' + (err.message || 'メール・パスワードを確認してください'));
+      }
+    });
+    document.getElementById('cloudSyncNowBtn')?.addEventListener('click', () => syncWithCloud(true));
+    document.getElementById('cloudLogoutBtn')?.addEventListener('click', async () => {
+      if (!confirm('ログアウトしますか？（この端末のデータは残ります）')) return;
+      await window.IPACloud.signOut();
+      showToast('ログアウトしました');
+      updateCloudUI();
+    });
+
+    // ストレージ変更時にクラウドへ自動プッシュ予約
+    window.IPAStorage.setOnChange(() => scheduleCloudPush());
+
+    // Supabase クラウド初期化
+    if (window.IPACloud) {
+      window.IPACloud.init((info) => {
+        updateCloudUI(info);
+        if (info.status === 'signed_in' && (info.event === 'INITIAL_SESSION' || info.event === 'SIGNED_IN')) {
+          syncWithCloud(false);
+        }
+      });
+    }
+
+    // タブ復帰時に最新同期・非表示時に保存
+    document.addEventListener('visibilitychange', () => {
+      if (!window.IPACloud || !window.IPACloud.getUser()) return;
+      if (document.hidden) {
+        syncWithCloud(false);
+      } else {
+        syncWithCloud(false);
+      }
+    });
     document.getElementById('closeLookupBtn')?.addEventListener('click', closeLookupModal);
     document.getElementById('lookupModal')?.addEventListener('click', (e) => {
       if (e.target.id === 'lookupModal') closeLookupModal();
