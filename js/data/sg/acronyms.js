@@ -102,5 +102,27 @@ window.SG_ACRONYMS = [
   { abbr: 'PIA', read: 'ピーアイエー', ja: 'プライバシー影響評価', full: 'Privacy Impact Assessment', words: 'Impact＝影響 / Assessment＝事前評価' },
   { abbr: 'WORM', read: 'ワーム', full: 'Write Once Read Many', words: '1回だけ書き込み可（Write Once）・何度でも読取可（改ざん防止）' },
   { abbr: 'CAPTCHA', read: 'キャプチャ', full: 'Completely Automated Public Turing test to tell Computers and Humans Apart', words: 'Turing test＝人間かコンピュータかを判別するテスト' },
-  { abbr: 'NIST', read: 'ニスト', full: 'National Institute of Standards and Technology', words: 'Institute＝研究所 / Standards＝米国国立標準技術研究所' }
+  { abbr: 'NIST', read: 'ニスト', full: 'National Institute of Standards and Technology', words: 'Institute＝研究所 / Standards＝米国国立標準技術研究所' },
+
+  // === カタカナ英単語の意味・語源解説 ===
+  { abbr: 'イミュータブル', ja: '不変の・書き換え不可の', full: 'Immutable', words: 'im-（否定）＋ mutable（変わりやすい）＝ 一度書いたら変更も削除もできない' },
+  { abbr: 'フォレンジックス', ja: '科学捜査・デジタル鑑識', full: 'Forensics', words: '法廷（forum）に提出できるレベルの客観的な証拠保全・解析技術' },
+  { abbr: 'トリアージ', ja: '優先順位付け・選別', full: 'Triage', words: 'フランス語の「選別する」が語源。緊急度と影響度から対応順を即断すること' },
+  { abbr: 'トラバーサル', ja: '横断・遡り移動', full: 'Traversal', words: 'traverse（横断する・突き抜ける）＝ 階層を勝手に遡って別フォルダへ侵入' },
+  { abbr: 'インジェクション', ja: '注入・紛れ込ませる', full: 'Injection', words: '注射（inject）が語源。入力欄に悪意ある命令（SQLやOSコマンド）を注入する攻撃' },
+  { abbr: 'ポイズニング', ja: '毒を盛る・汚染', full: 'Poisoning', words: 'poison（毒）＝ DNSキャッシュやAI学習データに偽情報を混ぜて汚染する' },
+  { abbr: 'スプーフィング', ja: 'なりすまし・偽装', full: 'Spoofing', words: 'spoof（だます・パロディ）＝ IPアドレスやMAC・送信元を偽装すること' },
+  { abbr: 'ハイジーン', ja: '衛生管理', full: 'Hygiene', words: '手洗い・うがい等の日常衛生管理。パッチ適用やパスワード管理など基本の徹底' },
+  { abbr: 'ラテラルムーブメント', ja: '横展開（水平移動）', full: 'Lateral Movement', words: 'lateral（横の・側面の）＝ 1台侵入したあと社内の別PC・サーバへ横に広がる動き' },
+  { abbr: 'サンドボックス', ja: '隔離実験環境（砂場）', full: 'Sandbox', words: '子どもが安全に遊ぶ「砂場」が語源。外部と隔離した空間で怪しいプログラムを試し実行' },
+  { abbr: 'ハニーポット', ja: 'おとりシステム（蜜壺）', full: 'Honeypot', words: 'クマを誘う「ハチミツの壺」が語源。攻撃者を誘い込んで手口を観察するおとり' },
+  { abbr: 'ハルシネーション', ja: '幻覚（AIの知ったかぶり嘘）', full: 'Hallucination', words: '本来「幻覚」という意味。生成AIが事実でないことをもっともらしく生成する現象' },
+  { abbr: 'レプリケーション', ja: 'リアルタイム複製', full: 'Replication', words: 'replica（複製）＝ 別サーバや別拠点へデータを継続的にコピーし続ける仕組み' },
+  { abbr: 'スナップショット', ja: 'ある時点の瞬間記録', full: 'Snapshot', words: 'カメラの「スナップ写真」が語源。その瞬間のディスク状態を丸ごと素早く記録' },
+  { abbr: 'エスケープ', ja: '特殊文字の無害化', full: 'Escape', words: 'escape（逃がす）＝ HTMLの「<」「>」等を単なる文字として扱い、プログラム実行を防ぐ処理' },
+  { abbr: 'リネージ', ja: 'データの系譜・来歴', full: 'Lineage', words: '血統・家系図が語源。データがどこから来てどう加工されたかの履歴追跡' },
+  { abbr: 'サイロ化', ja: '縦割り孤立状態', full: 'Silo', words: '農場の穀物貯蔵塔（サイロ）のように、部署ごとにデータが孤立して連携できない状態' },
+  { abbr: 'ジェイルブレイク', ja: '安全制限の突破（脱獄）', full: 'Jailbreak', words: 'jail（牢獄）＋ break（破る）＝ AIや端末にかけられた安全制限を回避すること' },
+  { abbr: 'リプレイ', ja: '再送（録音再生）', full: 'Replay', words: '盗聴した認証データをそのまま再生（再送信）してなりすます手口' },
+  { abbr: 'ファジング', ja: '異常データ大量入力テスト', full: 'Fuzzing', words: 'fuzz（綿ぼこり・曖昧なノイズ）＝ 予測不能な異常データを大量投入して脆弱性を探す' }
 ];

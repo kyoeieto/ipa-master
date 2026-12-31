@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v32';
+  const APP_VERSION = 'v33';
 
   const COURSE_DATA = {
     sg: {
@@ -120,15 +120,14 @@
     return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 
-  // 保存済みハイライトを安全に <mark> タグとして適用
+  // 保存済みハイライト＋重要語（「〜」）の上品な太字強調を安全に適用
   function renderWithHighlights(rawText, itemId) {
     let html = esc(rawText);
-    const list = window.IPAStorage.getHighlights(ui.course, itemId);
-    if (!list || list.length === 0) return html;
+    const list = window.IPAStorage.getHighlights(ui.course, itemId) || [];
 
-    // 長い文字列を先にプレースホルダ置換して入れ子衝突を防ぐ
-    const sorted = [...list].sort((a, b) => b.text.length - a.text.length);
     const tokens = [];
+    // ① ユーザーハイライトを最優先で保護
+    const sorted = [...list].sort((a, b) => b.text.length - a.text.length);
     sorted.forEach((h) => {
       const target = esc(h.text);
       if (!target) return;
@@ -140,6 +139,10 @@
         return `\u0000HL${idx}\u0000`;
       });
     });
+
+    // ② カギ括弧内の核心語（2〜22文字・トークン未含有）をさりげなく太字強調
+    html = html.replace(/「([^「」\u0000]{2,22})」/g, '「<strong class="key-em">$1</strong>」');
+
     tokens.forEach((tag, idx) => {
       html = html.split(`\u0000HL${idx}\u0000`).join(tag);
     });
@@ -249,8 +252,11 @@
     const seen = new Set();
     dict.forEach((item) => {
       if (seen.has(item.abbr)) return;
-      const re = new RegExp(`(^|[^A-Za-z0-9])${escRegex(item.abbr)}($|[^A-Za-z0-9])`);
-      if (re.test(targetText)) {
+      const isAscii = /^[A-Za-z0-9-]+$/.test(item.abbr);
+      const hit = isAscii
+        ? new RegExp(`(^|[^A-Za-z0-9])${escRegex(item.abbr)}($|[^A-Za-z0-9])`).test(targetText)
+        : targetText.includes(item.abbr);
+      if (hit) {
         seen.add(item.abbr);
         matched.push(item);
       }
