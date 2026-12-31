@@ -19,6 +19,7 @@
     <!-- ヘッダー -->
     <header class="top-bar">
       <div class="top-left-group">
+        <button class="menu-toggle-btn" id="openNavDrawerBtn" type="button" aria-label="メニューを開く">☰</button>
         <button class="lookup-trigger-btn cloud-trigger-btn" id="openCloudBtn" title="クラウド同期（Pixel/iPhone/iPad）">
           <span class="sync-dot" id="cloudSyncDot"></span>
           <span id="cloudBtnLabel">同期</span>
@@ -75,29 +76,24 @@
       <!-- JSで動的描画 -->
     </main>
 
-    <!-- モバイル用ボトムナビ -->
-    <nav class="bottom-nav" id="bottomNav">
-      <button class="bnav-btn active" data-view="home">
-        <span class="bnav-icon">📊</span>
-        <span class="bnav-label">ホーム</span>
-      </button>
-      <button class="bnav-btn" data-view="cards">
-        <span class="bnav-icon">🃏</span>
-        <span class="bnav-label">単語帳</span>
-      </button>
-      <button class="bnav-btn" data-view="qa">
-        <span class="bnav-icon">✅</span>
-        <span class="bnav-label">科目A</span>
-      </button>
-      <button class="bnav-btn" data-view="qb">
-        <span class="bnav-icon">📄</span>
-        <span class="bnav-label">科目B</span>
-      </button>
-      <button class="bnav-btn" data-view="mock">
-        <span class="bnav-icon">⏱️</span>
-        <span class="bnav-label">模試</span>
-      </button>
-    </nav>
+    <!-- モバイル用スライドメニュー（必要なときだけ ☰ で開く） -->
+    <div class="nav-drawer-backdrop" id="navDrawer" aria-hidden="true">
+      <div class="nav-drawer-panel" role="dialog" aria-modal="true" aria-label="メニュー">
+        <div class="modal-head">
+          <div style="font-weight:800;font-size:0.98rem;">メニュー</div>
+          <button class="btn btn-sm" id="closeNavDrawerBtn" type="button">✕</button>
+        </div>
+        <div class="nav-drawer-list">
+          <button class="drawer-nav-btn active" data-view="home">📊 ホーム・合格判定</button>
+          <button class="drawer-nav-btn" data-view="cards">🃏 単語帳</button>
+          <button class="drawer-nav-btn" data-view="qa">✅ 科目A 4択</button>
+          <button class="drawer-nav-btn" data-view="qb">📄 科目B ケース</button>
+          <button class="drawer-nav-btn" data-view="mock">⏱ 本番模擬試験</button>
+          <button class="drawer-nav-btn" data-view="notes">📝 メモ帳</button>
+          <button class="drawer-nav-btn" data-view="settings">⚙️ データ管理・更新</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- 用語辞書・検索履歴モーダル -->

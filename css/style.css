@@ -43,7 +43,7 @@ html, body {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
 }
 
 button {
@@ -161,41 +161,69 @@ button {
   border-color: var(--primary);
 }
 
-/* Bottom Nav (Mobile) */
-.bottom-nav {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  z-index: 50;
-  background: rgba(17, 24, 39, 0.96);
-  backdrop-filter: blur(12px);
-  border-top: 1px solid var(--border);
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+/* メニューボタン＆スライドドロワー（ボトムナビの代わり） */
+.menu-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 1.1rem;
+  font-weight: 800;
+  cursor: pointer;
 }
 
-.bnav-btn {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
+.nav-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(2, 6, 23, 0.7);
+  backdrop-filter: blur(4px);
+  display: none;
+}
+
+.nav-drawer-backdrop.open {
+  display: flex;
+}
+
+.nav-drawer-panel {
+  width: 270px;
+  max-width: 82vw;
+  height: 100%;
+  background: var(--card);
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 2px;
+  box-shadow: 12px 0 36px rgba(0, 0, 0, 0.5);
+}
+
+.nav-drawer-list {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.drawer-nav-btn {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text);
+  font-size: 0.94rem;
+  font-weight: 700;
   cursor: pointer;
-  font-size: 0.7rem;
-  font-weight: 600;
 }
 
-.bnav-icon {
-  font-size: 1.2rem;
-  line-height: 1.1;
-}
-
-.bnav-btn.active {
+.drawer-nav-btn.active {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: var(--primary);
   color: var(--primary);
 }
 
@@ -203,7 +231,7 @@ button {
   .desktop-nav {
     display: flex;
   }
-  .bottom-nav {
+  .menu-toggle-btn {
     display: none;
   }
   .app-shell {
@@ -605,21 +633,21 @@ select.input-select {
   border-radius: var(--radius-sm);
 }
 
-/* 単語帳の常時固定操作ドック */
+/* 単語帳の常時固定操作ドック（画面最下部にピタッと収める） */
 .cards-panel-with-dock {
-  padding-bottom: 132px;
+  padding-bottom: 126px;
 }
 
 .card-fixed-dock {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(58px + env(safe-area-inset-bottom));
+  bottom: 0;
   z-index: 45;
   background: rgba(11, 17, 32, 0.96);
   backdrop-filter: blur(12px);
   border-top: 1px solid var(--border);
-  padding: 8px 12px;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
 }
 
 .card-fixed-dock-inner {
@@ -629,7 +657,6 @@ select.input-select {
 
 @media (min-width: 720px) {
   .card-fixed-dock {
-    bottom: 0;
     padding: 10px 16px;
   }
   .cards-panel-with-dock {

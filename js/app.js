@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v28';
+  const APP_VERSION = 'v29';
 
   const COURSE_DATA = {
     sg: {
@@ -354,7 +354,7 @@
     document.querySelectorAll('.course-menu-item').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.course === ui.course);
     });
-    document.querySelectorAll('.nav-btn, .bnav-btn').forEach((btn) => {
+    document.querySelectorAll('.nav-btn, .drawer-nav-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.view === ui.view);
     });
   }
@@ -2348,8 +2348,25 @@
       if (!e.target.closest('#courseDropdown')) closeCourseMenu();
     });
 
-    document.querySelectorAll('.nav-btn, .bnav-btn').forEach((btn) => {
-      btn.addEventListener('click', () => setView(btn.dataset.view));
+    const navDrawer = document.getElementById('navDrawer');
+    const closeNavDrawer = () => {
+      navDrawer?.classList.remove('open');
+      navDrawer?.setAttribute('aria-hidden', 'true');
+    };
+    document.getElementById('openNavDrawerBtn')?.addEventListener('click', () => {
+      navDrawer?.classList.add('open');
+      navDrawer?.setAttribute('aria-hidden', 'false');
+    });
+    document.getElementById('closeNavDrawerBtn')?.addEventListener('click', closeNavDrawer);
+    navDrawer?.addEventListener('click', (e) => {
+      if (e.target === navDrawer) closeNavDrawer();
+    });
+
+    document.querySelectorAll('.nav-btn, .drawer-nav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        closeNavDrawer();
+        setView(btn.dataset.view);
+      });
     });
 
     // 用語検索モーダル・メモ帳ボタン・クラウド同期ボタン
