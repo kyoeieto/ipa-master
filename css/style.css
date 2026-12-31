@@ -584,17 +584,28 @@ select.input-select {
 
 .flashcard {
   position: relative;
-  min-height: 270px;
+  min-height: max(300px, calc(100dvh - 340px));
   border-radius: var(--radius);
   background: #141e30;
   border: 1px solid var(--border);
   padding: 24px 20px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
   cursor: pointer;
   box-shadow: var(--shadow);
   transition: border-color 0.15s;
+}
+
+#flashcardBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.flashcard.flipped #flashcardBody {
+  justify-content: flex-start;
 }
 
 .flashcard:hover {
@@ -987,7 +998,7 @@ textarea.json-box {
   }
 
   .flashcard {
-    min-height: 320px;
+    min-height: max(420px, calc(100dvh - 320px));
     padding: 32px 28px;
   }
 }

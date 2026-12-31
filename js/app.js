@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v36';
+  const APP_VERSION = 'v37';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -819,6 +819,7 @@
       if (ui.cardFilter.kind === 'summary' && !isSummaryCard(t)) return false;
       if (ui.cardFilter.kind === 'basic' && isSummaryCard(t)) return false;
       const st = cTerms[t.id]?.status || 'unseen';
+      if (ui.cardFilter.status === 'unseen' && st !== 'unseen') return false;
       if (ui.cardFilter.status === 'todo' && st === 'mastered') return false;
       if (ui.cardFilter.status === 'again' && st !== 'again') return false;
       if (ui.cardFilter.status === 'fuzzy' && st !== 'fuzzy') return false;
@@ -849,7 +850,7 @@
     const filterSummaryParts = [];
     if (ui.cardFilter.domain !== 'all') filterSummaryParts.push(domainName(ui.cardFilter.domain));
     if (ui.cardFilter.status !== 'all') {
-      const stLabels = { todo: '未習得', again: 'もう一度', fuzzy: 'あいまい', mastered: '覚えた' };
+      const stLabels = { unseen: '未学習のみ', todo: '覚えた以外', again: 'もう一度', fuzzy: 'あいまい', mastered: '覚えた' };
       filterSummaryParts.push(stLabels[ui.cardFilter.status] || ui.cardFilter.status);
     }
     if (ui.cardFilter.rank !== 'all') filterSummaryParts.push(`重要度${ui.cardFilter.rank}`);
@@ -882,9 +883,10 @@
             </select>
             <select class="input-select" id="cardStatusSel">
               <option value="all" ${ui.cardFilter.status === 'all' ? 'selected' : ''}>すべての状態</option>
-              <option value="todo" ${ui.cardFilter.status === 'todo' ? 'selected' : ''}>未習得のみ</option>
+              <option value="unseen" ${ui.cardFilter.status === 'unseen' ? 'selected' : ''}>未学習のみ（まだ見ていない）</option>
               <option value="again" ${ui.cardFilter.status === 'again' ? 'selected' : ''}>「もう一度」のみ</option>
               <option value="fuzzy" ${ui.cardFilter.status === 'fuzzy' ? 'selected' : ''}>「あいまい」のみ</option>
+              <option value="todo" ${ui.cardFilter.status === 'todo' ? 'selected' : ''}>「覚えた」以外すべて（未学習＋復習）</option>
               <option value="mastered" ${ui.cardFilter.status === 'mastered' ? 'selected' : ''}>「覚えた」のみ</option>
             </select>
             <select class="input-select" id="cardRankSel">
