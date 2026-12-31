@@ -1,5 +1,7 @@
 // IPA MASTER メインアプリケーション
 (() => {
+  const APP_VERSION = 'v26';
+
   const COURSE_DATA = {
     sg: {
       terms: [
@@ -872,11 +874,8 @@
       return `
         <div>
           <div class="card-term">${esc(displayTerm)}</div>
-          ${ui.cardStrictMode
-            ? `<div class="card-reading" style="color:var(--warning);">🎯 ヒント隠し中：自分の言葉で説明してみよう</div>`
-            : `<div class="card-reading">${esc(card.reading)}</div>`}
+          ${ui.cardStrictMode ? '' : `<div class="card-reading">${esc(card.reading)}</div>`}
         </div>
-        <div class="card-tap-hint">タップ（または Space キー）で答え・解説を表示</div>
       `;
     }
     return `
@@ -885,7 +884,6 @@
         <div class="muted" style="font-size:0.8rem;">${esc(card.reading)}</div>
         ${renderTermRichBlocks(card)}
       </div>
-      <div class="card-tap-hint">下のボタンで定着度を記録してください（1 / 2 / 3 キー対応）</div>
     `;
   }
 
@@ -1946,6 +1944,17 @@
       </section>
 
       <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">アプリのバージョン・強制更新</h2>
+          <span class="badge badge-b">現在 ${APP_VERSION}</span>
+        </div>
+        <p class="muted" style="margin-bottom:10px;">
+          iPad / iPhone で最新版が反映されないときは、下のボタンを押すと学習履歴を消さずにキャッシュだけ更新できます。
+        </p>
+        <button class="btn btn-primary" id="forceUpdateAppBtn">🔄 最新版へ強制更新する</button>
+      </section>
+
+      <section class="panel">
         <h2 class="panel-title" style="margin-bottom:8px;">スマホでアプリのように使う（PWA）</h2>
         <p class="muted">
           iPhone（Safari）なら共有ボタン →「ホーム画面に追加」、Android（Chrome）ならメニュー →「アプリをインストール」で、ホーム画面から全画面アプリとして起動できます。
@@ -1973,6 +1982,19 @@
       } catch (e) {
         alert('復元に失敗しました：' + e.message);
       }
+    });
+    document.getElementById('forceUpdateAppBtn')?.addEventListener('click', async () => {
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+      } catch {}
+      location.reload();
     });
     document.getElementById('resetDataBtn')?.addEventListener('click', () => {
       if (confirm('すべての学習履歴・苦手リスト・模擬試験結果を初期化しますか？')) {
@@ -2478,9 +2500,11 @@
       updateStudyLiveBadge();
     }, 1000);
 
-    // Service Worker 登録
+    // Service Worker 登録＆更新検知
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+        reg.update().catch(() => {});
+      }).catch(() => {});
     }
 
     syncNavUI();
