@@ -1316,6 +1316,91 @@ mark.user-hl.hl-blue {
   border-color: var(--danger);
 }
 
+/* メモ帳UI */
+.note-trigger-btn {
+  background: rgba(129, 140, 248, 0.16);
+  border-color: rgba(129, 140, 248, 0.45);
+  color: #c7d2fe;
+}
+
+.note-trigger-btn:hover {
+  background: rgba(129, 140, 248, 0.28);
+}
+
+.note-input {
+  width: 100%;
+  background: var(--bg-elev);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 16px;
+  margin-bottom: 10px;
+  outline: none;
+}
+
+.note-input:focus {
+  border-color: var(--primary);
+}
+
+.note-textarea {
+  width: 100%;
+  min-height: 220px;
+  background: var(--bg-elev);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  font-size: 15px;
+  line-height: 1.7;
+  resize: vertical;
+  outline: none;
+  font-family: inherit;
+}
+
+.note-textarea:focus {
+  border-color: var(--primary);
+}
+
+.note-rendered {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 16px;
+  font-size: 0.94rem;
+  line-height: 1.75;
+}
+
+.note-rendered h2 {
+  font-size: 1.08rem;
+  color: var(--primary);
+  margin: 14px 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.note-rendered h2:first-child { margin-top: 0; }
+
+.note-rendered h3 {
+  font-size: 0.98rem;
+  color: #c7d2fe;
+  margin: 14px 0 6px;
+}
+
+.note-rendered ul {
+  padding-left: 20px;
+  margin: 6px 0 10px;
+}
+
+.note-rendered li {
+  margin-bottom: 4px;
+}
+
+.note-rendered p {
+  margin: 6px 0;
+}
+
+
 
 
 

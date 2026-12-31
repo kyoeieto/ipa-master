@@ -9,11 +9,57 @@ window.IPAStorage = (() => {
     byDomain: {}  // { domainId: seconds }
   });
 
+  const defaultNotes = () => ([
+    {
+      id: 'note_exec_pitch',
+      tag: '上層部説明',
+      title: '上層部向け：取得を目指す3つの国家試験（SG・FE・MG）の説明',
+      updatedAt: Date.now(),
+      body: `## 取得を目指す3つの国家試験（経済産業省所管・情報処理技術者試験）
+
+- **SG｜情報セキュリティマネジメント** ＝ **会社の情報を守る**（情報漏えい・サイバー攻撃・内部不正から守り安全にIT活用）
+- **FE｜基本情報技術者** ＝ **ITの仕組みを理解する**（システムの企画・開発・運用を自社で判断できる基礎知識）
+- **MG｜高度情報技術マネジメント（2027年秋以降新設）** ＝ **ITで会社を変革する**（IT・AIを活用した経営戦略・業務改革・投資判断・組織変革）
+
+### 1. 情報セキュリティマネジメント（SG）
+企業の情報管理や情報セキュリティを担う管理者のための資格。ISO（品質・環境・安全衛生）と同様に、情報セキュリティを組織的に管理するための資格。
+- 顧客情報や営業秘密の漏えい防止
+- ランサムウェアによる工場の操業停止への対策
+- 社員の情報セキュリティ教育・生成AIの安全な利用ルール策定
+- 外部システム業者・委託先の管理、事故発生時の対応体制整備
+
+### 2. 基本情報技術者（FE）
+ITシステムの構築・運用に必要な基礎知識を体系的に身につける資格。設備管理者がメーカー見積りを判断できるように、ITも専門業者任せにせず自社で判断するための知識。
+- 社内業務アプリの企画・開発、システム業者の提案・見積り評価
+- 業務の自動化・データ一元管理・AIを利用したシステム開発
+- システムトラブル発生時の原因把握
+
+### 3. 高度情報技術マネジメント（MG：2027年秋以降新設予定）
+経営課題をIT・デジタル技術で解決し、企業変革を推進する人材のための高度国家試験（旧ST・PM・SM・AU領域を包含）。経営者・管理職の仕事に最も直結。
+- 全社的なDX戦略策定・IT/AI投資効果の評価
+- 部門横断の業務改革・属人化業務の標準化・人手不足対応の業務再設計
+- システム導入プロジェクト管理・部分最適ではなく全体最適の推進
+
+### 4. 例：事務業務のAI自動化における役割の違い
+- **SG（守る力）**：顧客情報をAIに入力して問題ないか、どう安全に運用するか
+- **FE（作る・理解する力）**：どのようなシステム構成にすれば自動化できるか
+- **MG（経営に生かす力）**：どの業務から自動化し、どれだけ投資し、削減した時間・人員をどう活用するか
+
+### 5. 上層部にそのまま説明する場合のトーク例
+現在、当社の業務効率化やDX推進に必要な知識を体系的に身につけるため、3つの国家試験の合格を目指しています。
+1つ目は「情報セキュリティマネジメント」です。情報漏えいやサイバー攻撃から会社を守り、ITやAIを安全に活用するための管理能力を身につけるものです。
+2つ目は「基本情報技術者」です。ITシステムの仕組みを理解し、システムの導入や開発を外部業者任せにせず、自社でも適切に判断できるようになるためのものです。
+3つ目は、2027年秋以降に新設される予定の「高度情報技術マネジメント」です。ITやAIを単なる便利な道具としてではなく、経営課題の解決、生産性の向上、組織全体の業務改革に結びつけるための高度な知識を身につけるものです。
+資格取得そのものが目的ではなく、情報を安全に管理する能力、ITを理解し活用する能力、そしてITを経営に生かす能力を身につけ、当社の継続的な業務改善と企業価値の向上につなげることを目的としています。`
+    }
+  ]);
+
   const defaultState = () => ({
     activeCourse: 'sg',
     streak: { count: 0, lastDate: null },
     dailyGoal: 20,
     dailyLog: {}, // { 'YYYY-MM-DD': count }
+    notes: defaultNotes(),
     courses: {
       sg: {
         terms: {},     // { termId: { status: 'again'|'fuzzy'|'mastered', count, lastAt } }
@@ -402,6 +448,52 @@ window.IPAStorage = (() => {
     };
   }
 
+  function ensureNotes(state) {
+    if (!Array.isArray(state.notes)) {
+      state.notes = defaultNotes();
+    }
+    return state.notes;
+  }
+
+  function getNotes() {
+    const state = load();
+    const notes = ensureNotes(state);
+    save(state);
+    return notes;
+  }
+
+  function saveNote({ id, title, tag, body }) {
+    const state = load();
+    const notes = ensureNotes(state);
+    const now = Date.now();
+    if (id) {
+      const idx = notes.findIndex((n) => n.id === id);
+      if (idx >= 0) {
+        notes[idx] = { ...notes[idx], title, tag: tag || 'メモ', body, updatedAt: now };
+        save(state);
+        return notes[idx];
+      }
+    }
+    const created = {
+      id: 'note_' + now + '_' + Math.floor(Math.random() * 1000),
+      tag: tag || 'メモ',
+      title: title || '無題のメモ',
+      body: body || '',
+      updatedAt: now
+    };
+    notes.unshift(created);
+    save(state);
+    return created;
+  }
+
+  function deleteNote(id) {
+    const state = load();
+    const notes = ensureNotes(state);
+    state.notes = notes.filter((n) => n.id !== id);
+    save(state);
+    return state.notes;
+  }
+
   function exportJSON() {
     return JSON.stringify(load(), null, 2);
   }
@@ -437,6 +529,9 @@ window.IPAStorage = (() => {
     addHighlight,
     removeHighlight,
     getHighlights,
+    getNotes,
+    saveNote,
+    deleteNote,
     setActiveCourse,
     computeAnalytics,
     exportJSON,

@@ -40,7 +40,10 @@
     lookupQuery: '',
     lookupSelectedTermId: null,
     // 蛍光ペン選択状態
-    pendingHighlight: null // { itemId, text }
+    pendingHighlight: null, // { itemId, text }
+    // メモ帳状態
+    noteSelectedId: null,
+    noteEditing: false
   };
 
   function formatDuration(sec) {
@@ -390,6 +393,10 @@
         main.innerHTML = renderMock();
         bindMockEvents();
         break;
+      case 'notes':
+        main.innerHTML = renderNotes();
+        bindNotesEvents();
+        break;
       case 'settings':
         main.innerHTML = renderSettings();
         bindSettingsEvents();
@@ -587,6 +594,7 @@
           <button class="btn btn-warning" id="quickWeak" ${a.weakIds.length === 0 ? 'disabled' : ''}>🔁 苦手問題を復習 (${a.weakIds.length})</button>
           <button class="btn btn-success" id="quickMock">⏱️ 本番模擬試験</button>
           <button class="btn" id="quickLookup">🔍 用語を調べる</button>
+          <button class="btn" id="quickNotes">📝 メモ帳</button>
         </div>
       </section>
 
@@ -672,6 +680,7 @@
     });
     document.getElementById('quickMock')?.addEventListener('click', () => setView('mock'));
     document.getElementById('quickLookup')?.addEventListener('click', () => openLookupModal());
+    document.getElementById('quickNotes')?.addEventListener('click', () => setView('notes'));
     document.getElementById('openSettingsBtn')?.addEventListener('click', () => setView('settings'));
 
     document.querySelectorAll('[data-domain-jump]').forEach((el) => {
@@ -1659,6 +1668,158 @@
   }
 
   // =========================================================
+  // メモ帳（上層部説明・学習メモ・アイデアの追加＆確認）
+  // =========================================================
+  function renderSimpleMarkdown(md) {
+    const lines = String(md || '').split('\n');
+    let out = [];
+    let inList = false;
+    const inlineFmt = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+    lines.forEach((raw) => {
+      const line = raw.trimEnd();
+      if (line.startsWith('### ')) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        out.push(`<h3>${inlineFmt(line.slice(4))}</h3>`);
+      } else if (line.startsWith('## ')) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        out.push(`<h2>${inlineFmt(line.slice(3))}</h2>`);
+      } else if (line.startsWith('- ')) {
+        if (!inList) { out.push('<ul>'); inList = true; }
+        out.push(`<li>${inlineFmt(line.slice(2))}</li>`);
+      } else if (line === '') {
+        if (inList) { out.push('</ul>'); inList = false; }
+      } else {
+        if (inList) { out.push('</ul>'); inList = false; }
+        out.push(`<p>${inlineFmt(line)}</p>`);
+      }
+    });
+    if (inList) out.push('</ul>');
+    return out.join('');
+  }
+
+  function renderNotes() {
+    const notes = window.IPAStorage.getNotes();
+    if (!ui.noteSelectedId && notes.length > 0 && !ui.noteEditing) {
+      ui.noteSelectedId = notes[0].id;
+    }
+    const current = notes.find((n) => n.id === ui.noteSelectedId) || null;
+
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">📝 メモ帳（全${notes.length}件）</h2>
+          <button class="btn btn-primary btn-sm" id="noteNewBtn">＋ 新しいメモを追加</button>
+        </div>
+
+        <div class="fold-split">
+          <div class="fold-pane-left">
+            <div class="domain-list">
+              ${notes.length === 0 ? `<p class="muted">メモはまだありません。「＋ 新しいメモを追加」から作成できます。</p>` : notes.map((n) => `
+                <div class="domain-row ${n.id === ui.noteSelectedId && !ui.noteEditing ? 'selected' : ''}" data-note-select="${esc(n.id)}" style="${n.id === ui.noteSelectedId && !ui.noteEditing ? 'border-color:var(--primary);background:rgba(56,189,248,0.12);' : ''}">
+                  <div class="domain-row-top">
+                    <span class="badge badge-b">${esc(n.tag || 'メモ')}</span>
+                    <span class="muted" style="font-size:0.74rem;">${formatDateTime(n.updatedAt)}</span>
+                  </div>
+                  <div class="domain-name">${esc(n.title)}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="fold-pane-right">
+            ${ui.noteEditing ? `
+              <div>
+                <div style="font-weight:800;margin-bottom:8px;">${current ? 'メモを編集' : '新しいメモを作成'}</div>
+                <input type="text" id="noteTitleInput" class="note-input" placeholder="タイトル（例：上層部説明、参考書メモ）" value="${esc(current ? current.title : '')}" />
+                <input type="text" id="noteTagInput" class="note-input" placeholder="タグ（例：上層部説明 / 勉強メモ / 業務DX）" value="${esc(current ? current.tag : '勉強メモ')}" />
+                <textarea id="noteBodyInput" class="note-textarea" placeholder="本文を入力してください（## 見出し、- 箇条書き、**太字** も使えます）">${esc(current ? current.body : '')}</textarea>
+                <div class="btn-row" style="margin-top:10px;">
+                  <button class="btn btn-primary" id="noteSaveBtn">💾 保存する</button>
+                  <button class="btn" id="noteCancelBtn">キャンセル</button>
+                </div>
+              </div>
+            ` : current ? `
+              <div>
+                <div class="panel-header" style="margin-bottom:10px;">
+                  <div>
+                    <span class="badge badge-b" style="margin-bottom:4px;">${esc(current.tag || 'メモ')}</span>
+                    <div style="font-weight:800;font-size:1.05rem;">${esc(current.title)}</div>
+                  </div>
+                  <div class="btn-row">
+                    <button class="btn btn-sm" id="noteCopyBtn">📋 コピー</button>
+                    <button class="btn btn-sm btn-primary" id="noteEditBtn">✏️ 編集</button>
+                    <button class="btn btn-sm btn-danger" id="noteDelBtn">🗑 削除</button>
+                  </div>
+                </div>
+                <div class="note-rendered">${renderSimpleMarkdown(current.body)}</div>
+              </div>
+            ` : `<p class="muted">左の一覧からメモを選ぶか、「＋ 新しいメモを追加」を押してください。</p>`}
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  function bindNotesEvents() {
+    document.getElementById('noteNewBtn')?.addEventListener('click', () => {
+      ui.noteSelectedId = null;
+      ui.noteEditing = true;
+      render();
+    });
+    document.querySelectorAll('[data-note-select]').forEach((el) => {
+      el.addEventListener('click', () => {
+        ui.noteSelectedId = el.dataset.noteSelect;
+        ui.noteEditing = false;
+        render();
+      });
+    });
+    document.getElementById('noteEditBtn')?.addEventListener('click', () => {
+      ui.noteEditing = true;
+      render();
+    });
+    document.getElementById('noteCancelBtn')?.addEventListener('click', () => {
+      ui.noteEditing = false;
+      render();
+    });
+    document.getElementById('noteSaveBtn')?.addEventListener('click', () => {
+      const title = document.getElementById('noteTitleInput')?.value.trim();
+      const tag = document.getElementById('noteTagInput')?.value.trim();
+      const body = document.getElementById('noteBodyInput')?.value || '';
+      if (!title) {
+        showToast('タイトルを入力してください');
+        return;
+      }
+      const saved = window.IPAStorage.saveNote({ id: ui.noteSelectedId, title, tag, body });
+      ui.noteSelectedId = saved.id;
+      ui.noteEditing = false;
+      showToast('メモを保存しました！');
+      render();
+    });
+    document.getElementById('noteCopyBtn')?.addEventListener('click', async () => {
+      const notes = window.IPAStorage.getNotes();
+      const cur = notes.find((n) => n.id === ui.noteSelectedId);
+      if (!cur) return;
+      try {
+        await navigator.clipboard.writeText(`${cur.title}\n\n${cur.body}`);
+        showToast('メモ全文をコピーしました');
+      } catch {
+        showToast('コピーに失敗しました');
+      }
+    });
+    document.getElementById('noteDelBtn')?.addEventListener('click', () => {
+      if (!ui.noteSelectedId) return;
+      if (confirm('このメモを削除しますか？')) {
+        window.IPAStorage.deleteNote(ui.noteSelectedId);
+        ui.noteSelectedId = null;
+        ui.noteEditing = false;
+        showToast('メモを削除しました');
+        render();
+      }
+    });
+  }
+
+  // =========================================================
   // データ管理・バックアップ
   // =========================================================
   function renderSettings() {
@@ -1977,8 +2138,9 @@
       btn.addEventListener('click', () => setView(btn.dataset.view));
     });
 
-    // 用語検索モーダル
+    // 用語検索モーダル・メモ帳ボタン
     document.getElementById('openLookupBtn')?.addEventListener('click', () => openLookupModal());
+    document.getElementById('openNotesBtn')?.addEventListener('click', () => setView('notes'));
     document.getElementById('closeLookupBtn')?.addEventListener('click', closeLookupModal);
     document.getElementById('lookupModal')?.addEventListener('click', (e) => {
       if (e.target.id === 'lookupModal') closeLookupModal();
