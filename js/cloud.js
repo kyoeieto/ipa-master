@@ -154,9 +154,6 @@ window.IPACloud = (() => {
           if (errBody && errBody.error) msg = errBody.error;
         } catch {}
       }
-      if (msg.includes('Failed to send a request') || msg.includes('404')) {
-        msg = 'Supabase Edge Function（ask-card-ai）がまだ未設定です。セットアップ手順に沿ってデプロイしてください。';
-      }
       throw new Error(msg);
     }
 
