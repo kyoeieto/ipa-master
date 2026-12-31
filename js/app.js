@@ -213,6 +213,38 @@
     return COURSE_DATA[ui.course] || { terms: [], termsDeep: {}, qa: [], qb: [] };
   }
 
+  // カードに含まれる略称（CA, PKI, CSIRT等）を自動検出し、元の英語＋英単語の一言意味を表示
+  function renderAcronymBlock(card) {
+    const dict = window.SG_ACRONYMS || [];
+    if (dict.length === 0) return '';
+    const deep = card.deep || (getCourseData().termsDeep && getCourseData().termsDeep[card.id]) || null;
+    const targetText = `${card.term} ${card.reading} ${card.meaning} ${card.tip} ${deep ? (deep.theory + ' ' + deep.around) : ''}`;
+
+    const matched = [];
+    const seen = new Set();
+    dict.forEach((item) => {
+      if (seen.has(item.abbr)) return;
+      const re = new RegExp(`(^|[^A-Za-z0-9])${escRegex(item.abbr)}($|[^A-Za-z0-9])`);
+      if (re.test(targetText)) {
+        seen.add(item.abbr);
+        matched.push(item);
+      }
+    });
+    if (matched.length === 0) return '';
+
+    return `
+      <div class="deep-block deep-acronym">
+        <div class="deep-block-title">🔤 略称・もとの英語と単語の意味</div>
+        ${matched.slice(0, 6).map((m) => `
+          <div class="acronym-row">
+            <span class="acronym-abbr">${esc(m.abbr)}</span> ＝ <span class="acronym-full">${esc(m.full)}</span>
+            <span class="acronym-words">${esc(m.words)}</span>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
   // 単語帳裏面・用語辞書で共通利用する「直感＋理論＋周辺知識＋関連リンク」4段レンダラ
   function renderTermRichBlocks(card) {
     const data = getCourseData();
@@ -233,9 +265,12 @@
       </div>
     ` : '';
 
+    const acronymHtml = renderAcronymBlock(card);
+
     if (deep) {
       return `
         <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
+          ${acronymHtml}
           <div class="deep-block deep-intuition">
             <div class="deep-block-title">💡 直感イメージ（要するにこういうこと）</div>
             <div>${renderWithHighlights(deep.intuition, card.id)}</div>
@@ -260,6 +295,7 @@
 
     return `
       <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
+        ${acronymHtml}
         <div class="deep-block deep-theory">
           <div class="deep-block-title">📘 解説・定義</div>
           <div>${renderWithHighlights(card.meaning, card.id)}</div>
@@ -758,9 +794,9 @@
             <button class="btn btn-success" data-rate="mastered">◎ 覚えた！</button>
           </div>
 
-          <div class="btn-row" style="justify-content:space-between;margin-top:12px;">
-            <button class="btn btn-sm" id="cardPrevBtn" ${ui.cardIndex === 0 ? 'disabled' : ''}>← 前のカード</button>
-            <button class="btn btn-sm" id="cardNextBtn" ${ui.cardIndex >= ui.cardDeck.length - 1 ? 'disabled' : ''}>次のカード →</button>
+          <div class="card-nav-buttons">
+            <button class="btn card-nav-btn" id="cardPrevBtn" ${ui.cardIndex === 0 ? 'disabled' : ''}>← 前のカード</button>
+            <button class="btn btn-primary card-nav-btn" id="cardNextBtn" ${ui.cardIndex >= ui.cardDeck.length - 1 ? 'disabled' : ''}>次のカード →</button>
           </div>
         `}
       </section>

@@ -564,6 +564,24 @@ select.input-select {
   margin-top: 12px;
 }
 
+.rate-buttons .btn {
+  min-height: 48px;
+}
+
+.card-nav-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.card-nav-btn {
+  min-height: 54px;
+  font-size: 1rem;
+  font-weight: 800;
+  border-radius: var(--radius-sm);
+}
+
 /* Quiz / Question */
 .q-header {
   display: flex;
@@ -1077,6 +1095,14 @@ textarea.json-box {
 
 .deep-tip { border-left: 3px solid var(--success); }
 .deep-tip .deep-block-title { color: var(--success); }
+
+.deep-acronym { border-left: 3px solid #38bdf8; background: rgba(56, 189, 248, 0.08); }
+.deep-acronym .deep-block-title { color: #7dd3fc; }
+.acronym-row { margin-top: 5px; font-size: 0.84rem; line-height: 1.5; }
+.acronym-row:first-of-type { margin-top: 2px; }
+.acronym-abbr { font-weight: 800; color: #fff; }
+.acronym-full { font-style: italic; color: #bae6fd; }
+.acronym-words { display: block; font-size: 0.78rem; color: var(--text-muted); margin-top: 1px; }
 
 .rel-chip-row {
   display: flex;
