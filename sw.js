@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ipa-master-v21';
+const CACHE_NAME = 'ipa-master-v22';
 const ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,10 @@ const ASSETS = [
   './js/data/sg/terms-index1.js',
   './js/data/sg/terms-index2.js',
   './js/data/sg/terms-solo.js',
+  './js/data/sg/terms-idx-sec1.js',
+  './js/data/sg/terms-idx-sec2.js',
+  './js/data/sg/terms-idx-tech.js',
+  './js/data/sg/terms-idx-mgmt.js',
   './js/data/sg/acronyms.js',
   './js/data/sg/qa-sec1.js',
   './js/data/sg/qa-sec2.js',

@@ -5,6 +5,10 @@
       terms: [
         ...(window.SG_TERMS || []),
         ...(window.SG_TERMS_SOLO || []),
+        ...(window.SG_TERMS_IDX_SEC1 || []),
+        ...(window.SG_TERMS_IDX_SEC2 || []),
+        ...(window.SG_TERMS_IDX_TECH || []),
+        ...(window.SG_TERMS_IDX_MGMT || []),
         ...(window.SG_TERMS_INDEX1 || []),
         ...(window.SG_TERMS_INDEX2 || [])
       ],
