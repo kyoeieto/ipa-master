@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v29';
+  const APP_VERSION = 'v30';
 
   const COURSE_DATA = {
     sg: {

@@ -18,19 +18,23 @@
   <div class="app-shell">
     <!-- ヘッダー -->
     <header class="top-bar">
-      <div class="top-left-group">
-        <button class="menu-toggle-btn" id="openNavDrawerBtn" type="button" aria-label="メニューを開く">☰</button>
-        <button class="lookup-trigger-btn cloud-trigger-btn" id="openCloudBtn" title="クラウド同期（Pixel/iPhone/iPad）">
-          <span class="sync-dot" id="cloudSyncDot"></span>
-          <span id="cloudBtnLabel">同期</span>
-        </button>
-        <div class="study-live-pill" id="studyLivePill" title="今日の学習時間（自動計測中）">
-          <span class="live-dot" id="studyLiveDot"></span>
-          <span id="studyLiveText">今日 0分</span>
+      <div class="top-row-main">
+        <div class="top-left-group">
+          <button class="menu-toggle-btn" id="openNavDrawerBtn" type="button" aria-label="メニューを開く">☰</button>
+          <div class="brand">
+            <img src="./icon.svg" alt="IPA MASTER" class="brand-icon" />
+            <div class="brand-title">IPA MASTER</div>
+          </div>
         </div>
-        <div class="brand">
-          <img src="./icon.svg" alt="IPA MASTER" class="brand-icon" />
-          <div class="brand-title">IPA MASTER</div>
+        <div class="top-status-group">
+          <button class="lookup-trigger-btn cloud-trigger-btn" id="openCloudBtn" title="クラウド同期（Pixel/iPhone/iPad）">
+            <span class="sync-dot" id="cloudSyncDot"></span>
+            <span id="cloudBtnLabel">同期</span>
+          </button>
+          <div class="study-live-pill" id="studyLivePill" title="今日の学習時間（自動計測中）">
+            <span class="live-dot" id="studyLiveDot"></span>
+            <span id="studyLiveText">今日 0分</span>
+          </div>
         </div>
       </div>
 
