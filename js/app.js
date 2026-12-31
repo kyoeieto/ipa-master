@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v50';
+  const APP_VERSION = 'v51';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -377,38 +377,48 @@
       </div>
     ` : '';
 
-    // 因果ストーリー型カード（SG重要度S ＋ FE単独カードなど wish/means を持つカード共通）
-    // 表示順：「1.目的と役割（願望→手段）→ 表の英語の意味 → 図解 → 2.具体的な仕組み（ある場合）→ 3.似た技術との違い → 解説内の略称」
+    // 因果ストーリー型カード（SG重要度S全140語 ＋ FE単独カードなど wish/means を持つカード共通）
+    // 4パターン自動切替：
+    //   problem : 困りごと → 解決策（防御・対策・技術）
+    //   attack  : 狙い → 手口（攻撃・脅威・マルウェア）
+    //   law     : 放置すると… → 役割・ルール（法律・制度・組織・管理）
+    //   defense : 目的 → 仕組み（概念・プロトコル・指標・分析）
+    //   wish    : 願望 → 手段（現行FE単独カード互換）
     const inlineCausal = (card.wish && card.means)
-      ? { kind: card.kind || 'defense', wish: card.wish, means: card.means, mechanism: card.mechanism || '', diff: card.diff || card.tip || '' }
+      ? { kind: card.kind || 'wish', wish: card.wish, means: card.means, mechanism: card.mechanism || '', diff: card.diff || card.tip || '' }
       : null;
     const sStudy = inlineCausal || (window.SG_TERMS_S_STUDY && window.SG_TERMS_S_STUDY[card.id]) || null;
     if (inlineCausal || (ui.course === 'sg' && card.rank === 'S')) {
-      const isAttack = !!(sStudy && sStudy.kind === 'attack');
-      const step1Title = isAttack ? '1. 😈 狙いと手口（何のために・どう攻撃するか）' : '1. 🎯 目的と役割（願望 → 手段）';
-      const step2Title = isAttack ? '2. 🛡️ 仕組みと対策' : '2. ⚙️ 具体的な仕組み';
+      const CAUSAL_META = {
+        problem: { title: '1. 🔧 困りごとと解決策', left: '困りごと', leftCls: 'tag-problem', right: '解決策', rightCls: 'tag-solution', step2: '2. ⚙️ 具体的な仕組み' },
+        attack:  { title: '1. 😈 狙いと手口',       left: '狙い',     leftCls: 'tag-attack',  right: '手口',   rightCls: 'tag-hand',     step2: '2. 🛡️ 仕組みと対策' },
+        law:     { title: '1. ⚖️ 放置リスクとルール・役割', left: '放置すると', leftCls: 'tag-risk', right: '役割・ルール', rightCls: 'tag-rule', step2: '2. ⚙️ 具体的なルール・手順' },
+        defense: { title: '1. 🎯 目的と仕組み',     left: '目的',     leftCls: 'tag-wish',    right: '仕組み', rightCls: 'tag-means',    step2: '2. ⚙️ 具体的な仕組み' },
+        wish:    { title: '1. 🎯 目的と役割（願望 → 手段）', left: '願望', leftCls: 'tag-wish', right: '手段', rightCls: 'tag-means', step2: '2. ⚙️ 具体的な仕組み' }
+      };
+      const cm = CAUSAL_META[(sStudy && sStudy.kind) || 'defense'] || CAUSAL_META.defense;
       const step1Html = sStudy ? `
         <div class="causal-pair">
-          <div class="causal-row causal-wish"><span class="causal-tag ${isAttack ? 'tag-attack' : 'tag-wish'}">${isAttack ? '狙い' : '願望'}</span><span>${renderWithHighlights(sStudy.wish, card.id)}</span></div>
+          <div class="causal-row causal-wish"><span class="causal-tag ${cm.leftCls}">${cm.left}</span><span>${renderWithHighlights(sStudy.wish, card.id)}</span></div>
           <div class="causal-arrow">↓</div>
-          <div class="causal-row causal-means"><span class="causal-tag ${isAttack ? 'tag-hand' : 'tag-means'}">${isAttack ? '手口' : '手段'}</span><span>${renderWithHighlights(sStudy.means, card.id)}</span></div>
+          <div class="causal-row causal-means"><span class="causal-tag ${cm.rightCls}">${cm.right}</span><span>${renderWithHighlights(sStudy.means, card.id)}</span></div>
         </div>
       ` : `<div>${renderWithHighlights(deep ? deep.intuition : card.meaning, card.id)}</div>`;
       const step2Text = sStudy ? sStudy.mechanism : (deep ? deep.theory : card.meaning);
       const step3Text = sStudy ? sStudy.diff : (deep ? `${deep.around} ${card.tip || ''}`.trim() : (card.tip || ''));
-      const diffLabel = step2Text ? '3. 🔀 似た技術との違い・ひっかけ' : '2. 🔀 似た技術との違い・ひっかけ';
+      const diffLabel = step2Text ? '3. 🔀 似た用語との違い・ひっかけ' : '2. 🔀 似た用語との違い・ひっかけ';
 
       return `
         <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
           <div class="deep-block deep-step1">
-            <div class="deep-block-title">${step1Title}</div>
+            <div class="deep-block-title">${cm.title}</div>
             ${step1Html}
           </div>
           ${topAcronymHtml}
           ${diagramHtml}
           ${step2Text ? `
             <div class="deep-block deep-step2">
-              <div class="deep-block-title">${step2Title}</div>
+              <div class="deep-block-title">${cm.step2}</div>
               <div>${renderWithHighlights(step2Text, card.id)}</div>
             </div>
           ` : ''}
