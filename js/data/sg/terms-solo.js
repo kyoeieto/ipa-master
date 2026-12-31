@@ -521,5 +521,18 @@ window.SG_TERMS_SOLO = [
       around: 'SIEMで検知したアラートへの定型対応（端末隔離やIP遮断等）を自動化する仕組みを「SOAR」といいます。',
       links: ['t385', 't022', 't065', 't307']
     }
+  },
+  {
+    id: 't387', domain: 'rel-tech', rank: 'A',
+    term: 'SQL（データベース操作言語）',
+    reading: 'エスキューエル / Structured Query Language',
+    meaning: 'リレーショナルデータベース（RDB）に対して、データの検索（SELECT）・登録（INSERT）・更新（UPDATE）・削除（DELETE）やテーブル定義を行うための国際標準言語。',
+    tip: 'SELECT（抽出）・WHERE（条件）・GROUP BY（集計）・JOIN（結合）が4大基本句。SGでは「SQLインジェクション（悪意あるSQL文の混入）」の前提知識として頻出！',
+    deep: {
+      intuition: '巨大なExcel表の集まり（データベース）に向かって「今月の出荷量が100以上の取引先だけ抜き出して！」と正確に命令するための専用コマンド言語です。',
+      theory: 'データ操作言語（DML：SELECT/INSERT/UPDATE/DELETE）、データ定義言語（DDL：CREATE/DROP）、データ制御言語（DCL：GRANT/REVOKE）の3系統に分かれます。',
+      around: 'Webアプリの入力欄からSQL文を不正に注入する攻撃が「SQLインジェクション」で、対策は「プレースホルダ（バインド機構）」で命令とデータを分離することです。',
+      links: ['t007', 't067', 't068']
+    }
   }
 ];

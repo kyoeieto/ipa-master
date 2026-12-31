@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v37';
+  const APP_VERSION = 'v38';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -2669,6 +2669,24 @@
         const deep = t.deep || (data.termsDeep && data.termsDeep[t.id]) || null;
         const deepText = deep ? `${deep.intuition} ${deep.theory} ${deep.around}` : '';
         return `${t.term} ${t.reading} ${t.meaning} ${t.tip} ${deepText}`.toLowerCase().includes(qLower);
+      }).sort((a, b) => {
+        const aTerm = a.term.toLowerCase();
+        const bTerm = b.term.toLowerCase();
+        const aShort = stripParentheticalHint(a.term).toLowerCase();
+        const bShort = stripParentheticalHint(b.term).toLowerCase();
+        const score = (term, short) => {
+          if (term === qLower || short === qLower) return 0;
+          if (term.startsWith(qLower) || short.startsWith(qLower)) return 1;
+          if (term.includes(qLower)) return 2;
+          return 3;
+        };
+        return score(aTerm, aShort) - score(bTerm, bShort);
+      });
+
+      const hasExactMatch = hits.some((t) => {
+        const tLower = t.term.toLowerCase();
+        const tShort = stripParentheticalHint(t.term).toLowerCase();
+        return tLower === qLower || tShort === qLower;
       });
 
       html += `<div class="muted" style="margin-bottom:8px;">「${esc(q)}」の検索結果：${hits.length}件</div>`;
@@ -2686,15 +2704,20 @@
           `;
         });
         html += `</div>`;
-      } else {
+      }
+
+      if (!hasExactMatch) {
         const webUrl = `https://www.google.com/search?q=${encodeURIComponent('情報セキュリティマネジメント ' + q)}`;
         const courseDomains = getCourseMeta().domains.filter((d) => d.id !== 'subject-b');
+        const headingText = hits.length > 0
+          ? `「${esc(q)}」単独の単語カードがありません（新しく追加できます）`
+          : `「${esc(q)}」はまだ単語帳にありません`;
         html += `
           <div class="stat-box" style="margin-bottom:14px;">
-            <div style="font-weight:700;margin-bottom:6px;">「${esc(q)}」はまだ単語帳にありません</div>
+            <div style="font-weight:700;margin-bottom:6px;">${headingText}</div>
             <div class="btn-row" style="margin-bottom:10px;">
-              <button class="btn btn-primary btn-sm" id="lookupShowCreateBtn">＋ マイ単語カードを作る</button>
-              <button class="btn btn-sm" id="lookupSaveFreeBtn">📝 履歴にメモ</button>
+              <button type="button" class="btn btn-primary btn-sm" id="lookupShowCreateBtn">＋ 「${esc(q)}」を単語帳に追加</button>
+              <button type="button" class="btn btn-sm" id="lookupSaveFreeBtn">📝 履歴にメモ</button>
               <a class="btn btn-sm" href="${webUrl}" target="_blank" rel="noopener noreferrer" id="lookupWebBtn" style="text-decoration:none;">🌐 Google検索</a>
             </div>
             <div id="customCardFormBox" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
@@ -3096,19 +3119,70 @@
       render();
     });
 
-    // 単語帳キーボードショートカット
+    // Mac / PC キーボードショートカット（⌘K / Ctrl+K で調べる、単語帳・思い出す操作）
     document.addEventListener('keydown', (e) => {
-      if (ui.view !== 'cards' || getCourseMeta().status !== 'active') return;
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-      if (e.code === 'Space') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        flipCardInPlace();
-      } else if (e.key === '1') {
-        rateCurrentCard('again');
-      } else if (e.key === '2') {
-        rateCurrentCard('fuzzy');
-      } else if (e.key === '3') {
-        rateCurrentCard('mastered');
+        if (ui.lookupOpen) closeLookupModal();
+        else openLookupModal();
+        return;
+      }
+      if (ui.lookupOpen || getCourseMeta().status !== 'active') return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+
+      if (ui.view === 'cards') {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          flipCardInPlace();
+        } else if (e.key === 'ArrowLeft') {
+          if (ui.cardIndex > 0) {
+            e.preventDefault();
+            ui.cardIndex--;
+            ui.cardFlipped = false;
+            render();
+          }
+        } else if (e.key === 'ArrowRight') {
+          if (ui.cardIndex < ui.cardDeck.length - 1) {
+            e.preventDefault();
+            ui.cardIndex++;
+            ui.cardFlipped = false;
+            render();
+          }
+        } else if (e.key === '1') {
+          rateCurrentCard('again');
+        } else if (e.key === '2') {
+          rateCurrentCard('fuzzy');
+        } else if (e.key === '3') {
+          rateCurrentCard('mastered');
+        }
+      } else if (ui.view === 'recall') {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          ui.recallRevealed = !ui.recallRevealed;
+          render();
+        } else if (e.key === 'ArrowLeft') {
+          if (ui.recallIndex > 0) {
+            e.preventDefault();
+            ui.recallIndex--;
+            ui.recallRevealed = false;
+            ui.recallNote = '';
+            render();
+          }
+        } else if (e.key === 'ArrowRight') {
+          if (ui.recallIndex < ui.recallDeck.length - 1) {
+            e.preventDefault();
+            ui.recallIndex++;
+            ui.recallRevealed = false;
+            ui.recallNote = '';
+            render();
+          }
+        } else if (e.key === '1') {
+          document.querySelector('[data-recall-rate="ng"]')?.click();
+        } else if (e.key === '2') {
+          document.querySelector('[data-recall-rate="fuzzy"]')?.click();
+        } else if (e.key === '3') {
+          document.querySelector('[data-recall-rate="ok"]')?.click();
+        }
       }
     });
 
