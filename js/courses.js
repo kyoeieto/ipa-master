@@ -30,9 +30,9 @@ window.IPA_COURSES = {
     code: 'FE',
     name: '基本情報技術者試験',
     shortName: '基本情報 (FE)',
-    status: 'planned',
+    status: 'active',
     targetSchedule: '3ヶ月後目標',
-    summary: 'SGのセキュリティ・マネジメント知識を土台に、テクノロジ全般（アルゴリズム・データ構造・ネットワーク・DB・コンピュータ科学）と科目B（擬似言語トレース）を攻略するコースです。',
+    summary: 'SGのセキュリティ・マネジメント知識を土台に、テキスト索引（p.805〜815）からSG重複を除いた新規・深掘り用語を収録したコースです。',
     examFormat: {
       totalTimeMin: 190,
       subjectACount: 60,
@@ -42,10 +42,12 @@ window.IPA_COURSES = {
       minDomainRate: 65
     },
     domains: [
-      { id: 'fe-algo', name: 'アルゴリズム・擬似言語', group: '科目B重点', weight: 30, desc: '配列・リスト・探索・ソート・再帰・オブジェクト指向トレース' },
-      { id: 'fe-sec',  name: '情報セキュリティ', group: 'SG共通', weight: 15, desc: 'SGの学習知識をそのまま活かせる得意領域' },
-      { id: 'fe-tech', name: 'テクノロジ基礎・システム', group: '科目A', weight: 35, desc: '2進数・CPU・OS・ネットワーク・DB・SQL・システム開発' },
-      { id: 'fe-mgmt', name: 'マネジメント・ストラテジ', group: 'SG共通', weight: 20, desc: 'PM・ITSM・システム監査・経営戦略・会計・法務' }
+      { id: 'fe-arch',  name: '基数・論理・CPU・メモリ・OS', group: '科目A重点', weight: 25, desc: '2進数・誤差・論理回路・CPU性能・キャッシュ・仮想記憶・タスク管理・I/O' },
+      { id: 'fe-algo',  name: 'アルゴリズム・データ構造・OOP', group: '科目B重点', weight: 25, desc: '配列・リスト・スタック/キュー・木構造・探索/整列・O記法・コンパイラ・UML' },
+      { id: 'fe-tech',  name: 'DB・NW・Web・開発・テスト', group: '科目A重点', weight: 20, desc: '正規化・SQL・排他制御・CIDR・中継機器・JSON・開発モデル・結合度/強度・テスト' },
+      { id: 'fe-mgmt',  name: 'PM・ITSM・信頼性・監査', group: 'SG深掘り', weight: 10, desc: 'RASIS・MTBF/MTTR・稼働率・フェール設計・PERT計算・PMBOK・監査意見' },
+      { id: 'fe-strat', name: '経営戦略・財務・QC・法務', group: 'FE新規', weight: 12, desc: 'PPM・SWOT・EA・JIT/TCO・B/S・ROE/ROA・決定表・新QC7・PL法' },
+      { id: 'fe-sec',   name: 'セキュリティ（SG差分）', group: 'SG差分', weight: 8, desc: 'AH/ESP・コールバック・RPAなどSGからのFE差分・深掘り項目' }
     ]
   },
   am: {

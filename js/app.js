@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v48';
+  const APP_VERSION = 'v49';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -34,6 +34,17 @@
         ...(window.SG_QA_REL || [])
       ],
       qb: window.SG_QB_CASES || []
+    },
+    fe: {
+      terms: [
+        ...(window.FE_TERMS_ARCH || []),
+        ...(window.FE_TERMS_ALGO || []),
+        ...(window.FE_TERMS_TECH || []),
+        ...(window.FE_TERMS_MGMT_STRAT || [])
+      ],
+      termsDeep: {},
+      qa: [],
+      qb: []
     },
     am: {
       terms: window.AM_TERMS || [],
@@ -670,7 +681,7 @@
     const checks = [
       { ok: a.coverageRate >= 70, text: `全分野の問題カバー率 70%以上（現在 ${a.coverageRate}%）` },
       { ok: a.overallRate >= 80 && a.totalAttemptedQ >= 10, text: `全体正答率 80%以上（現在 ${a.overallRate}%）` },
-      { ok: minRate >= 65 && a.totalAttemptedQ >= 10, text: `全8分野で65%以上（弱点分野なし）` },
+      { ok: minRate >= 65 && a.totalAttemptedQ >= 10, text: `全${course.domains.length}分野で65%以上（弱点分野なし）` },
       { ok: !!(latestMock && latestMock.rate >= 80), text: `模擬試験モードで80%以上達成（直近 ${latestMock ? latestMock.rate + '%' : '未受験'}）` }
     ];
 
