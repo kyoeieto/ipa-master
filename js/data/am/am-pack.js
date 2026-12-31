@@ -15,14 +15,14 @@ window.AM_ACRONYMS = [
   { abbr: 'CPI', full: 'Cost Performance Index', words: 'Cost＝コスト効率指数（EV÷AC、1未満は赤字超過）' },
   { abbr: 'EAC', full: 'Estimate at Completion', words: 'Completion＝完了時総コスト見積り' },
   { abbr: 'CCPM', full: 'Critical Chain Project Management', words: '資源制約とバッファ管理を重視する工程管理手法' },
-  { abbr: 'SRE', full: 'Site Reliability Engineering', words: 'Reliability＝信頼性（運用をソフトウェア工学で解決するアプローチ）' },
-  { abbr: 'SLI', full: 'Service Level Indicator', words: 'Indicator＝実測指標（実際の応答時間や成功率）' },
-  { abbr: 'SLO', full: 'Service Level Objective', words: 'Objective＝社内目標値（例：成功率99.9%）' },
-  { abbr: 'SVS', full: 'Service Value System', words: 'ITIL 4の中核概念（需要から価値を共創する仕組み）' },
-  { abbr: 'SPOF', full: 'Single Point of Failure', words: 'Failure＝障害（そこ1か所が止まると全体が止まる弱点）' },
-  { abbr: 'COBIT', full: 'Control Objectives for Information and Related Technologies', words: 'ITガバナンスとマネジメントの国際フレームワーク' },
-  { abbr: 'EDM', full: 'Evaluate, Direct and Monitor', words: 'Evaluate＝評価 / Direct＝指示 / Monitor＝モニタ（経営陣の責務）' },
-  { abbr: 'RCM', full: 'Risk Control Matrix', words: 'リスクと統制（コントロール）の対応表' }
+  { abbr: 'SRE', read: 'エスアールイー', ja: 'サイト信頼性エンジニアリング', full: 'Site Reliability Engineering', words: 'Reliability＝信頼性（運用をソフトウェア工学で解決するアプローチ）' },
+  { abbr: 'SLI', read: 'エスエルアイ', ja: 'サービスレベル指標', full: 'Service Level Indicator', words: 'Indicator＝実測指標（実際の応答時間や成功率）' },
+  { abbr: 'SLO', read: 'エスエルオー', ja: 'サービスレベル目標', full: 'Service Level Objective', words: 'Objective＝社内目標値（例：成功率99.9%）' },
+  { abbr: 'SVS', read: 'エスブイエス', ja: 'サービスバリューシステム', full: 'Service Value System', words: 'ITIL 4の中核概念（需要から価値を共創する仕組み）' },
+  { abbr: 'SPOF', read: 'スポフ／エスピーオーエフ', ja: '単一障害点', full: 'Single Point of Failure', words: 'Failure＝障害（そこ1か所が止まると全体が止まる弱点）' },
+  { abbr: 'COBIT', read: 'コビット', ja: 'ITガバナンス枠組み', full: 'Control Objectives for Information and Related Technologies', words: 'ITガバナンスとマネジメントの国際フレームワーク' },
+  { abbr: 'EDM', read: 'イーディーエム', ja: '評価・指示・モニタ', full: 'Evaluate, Direct and Monitor', words: 'Evaluate＝評価 / Direct＝指示 / Monitor＝モニタ（経営陣の責務）' },
+  { abbr: 'RCM', read: 'アールシーエム', ja: 'リスクコントロールマトリクス', full: 'Risk Control Matrix', words: 'リスクと統制（コントロール）の対応表' }
 ];
 
 window.AM_TERMS = [

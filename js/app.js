@@ -247,7 +247,7 @@
         <div class="deep-block-title">🔤 略称・英語</div>
         ${matched.slice(0, 6).map((m) => `
           <div class="acronym-row">
-            <span class="acronym-abbr">${esc(m.abbr)}${m.ja ? `（${esc(m.ja)}）` : ''}</span> ＝ <span class="acronym-full">${esc(m.full)}</span>
+            <span class="acronym-abbr">${esc(m.abbr)}${m.read ? `［${esc(m.read)}］` : ''}${m.ja ? `（${esc(m.ja)}）` : ''}</span> ＝ <span class="acronym-full">${esc(m.full)}</span>
             <span class="acronym-words">${esc(m.words)}</span>
           </div>
         `).join('')}
