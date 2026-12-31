@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v52';
+  const APP_VERSION = 'v53';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -406,7 +406,29 @@
       ` : `<div>${renderWithHighlights(deep ? deep.intuition : card.meaning, card.id)}</div>`;
       const step2Text = sStudy ? sStudy.mechanism : (deep ? deep.theory : card.meaning);
       const step3Text = sStudy ? sStudy.diff : (deep ? `${deep.around} ${card.tip || ''}`.trim() : (card.tip || ''));
-      const diffLabel = step2Text ? '3. 🔀 似た用語との違い・注意点' : '2. 🔀 似た用語との違い・注意点';
+      const diffNum = step2Text ? 3 : 2;
+      const trapHtml = sStudy && sStudy.trap ? `
+        <div class="trap-box">
+          <div class="trap-row trap-wrong">⚠️ よく出る引っかけ：「${renderWithHighlights(sStudy.trap.wrong, card.id)}」→ <strong>❌ 誤り</strong></div>
+          <div class="trap-reason">（理由：${renderWithHighlights(sStudy.trap.reason, card.id)}）</div>
+          <div class="trap-row trap-right">⭕ <strong>正解</strong>：${renderWithHighlights(sStudy.trap.right, card.id)}</div>
+        </div>
+      ` : '';
+      const patternsHtml = sStudy && Array.isArray(sStudy.patterns) && sStudy.patterns.length > 0 ? `
+        <div class="deep-block deep-patterns">
+          <div class="deep-block-title">${diffNum + 1}. 📝 本番での出題パターン（${sStudy.patterns.length}つ）</div>
+          <div class="exam-patterns-list">
+            ${sStudy.patterns.map((p) => `
+              <div class="exam-pattern-item">
+                <div class="exam-pattern-label">${esc(p.label)}</div>
+                <div class="exam-pattern-q">${renderWithHighlights(p.q, card.id)}</div>
+                <div class="exam-pattern-a">→ ${renderWithHighlights(p.a, card.id)}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : '';
+      const diffLabel = `${diffNum}. 🔀 似た用語との違い・注意点`;
 
       return `
         <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
@@ -422,13 +444,15 @@
               <div>${renderWithHighlights(step2Text, card.id)}</div>
             </div>
           ` : ''}
-          ${step3Text ? `
+          ${(step3Text || trapHtml || chipsHtml) ? `
             <div class="deep-block deep-step3">
               <div class="deep-block-title">${diffLabel}</div>
-              <div>${renderWithHighlights(step3Text, card.id)}</div>
+              ${step3Text ? `<div>${renderWithHighlights(step3Text, card.id)}</div>` : ''}
+              ${trapHtml}
               ${chipsHtml}
             </div>
           ` : ''}
+          ${patternsHtml}
           ${bottomAcronymHtml}
           ${renderHighlightManager(card.id)}
         </div>
