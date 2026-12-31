@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v38';
+  const APP_VERSION = 'v39';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -986,6 +986,8 @@
         openLookupWithTerm(btn.dataset.jumpTerm);
       });
     });
+    window.scrollTo(0, 0);
+    requestAnimationFrame(() => window.scrollTo(0, 0));
   }
 
   function rateCurrentCard(status) {
@@ -1000,6 +1002,7 @@
       showToast('このデッキの最後まで到達しました！');
     }
     render();
+    window.scrollTo(0, 0);
   }
 
   function bindCardEvents() {
@@ -1062,6 +1065,7 @@
         ui.cardIndex--;
         ui.cardFlipped = false;
         render();
+        window.scrollTo(0, 0);
       }
     });
     document.getElementById('cardNextBtn')?.addEventListener('click', () => {
@@ -1069,6 +1073,7 @@
         ui.cardIndex++;
         ui.cardFlipped = false;
         render();
+        window.scrollTo(0, 0);
       }
     });
   }

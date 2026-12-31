@@ -593,6 +593,7 @@ select.input-select {
   flex-direction: column;
   justify-content: flex-start;
   cursor: pointer;
+  overflow-anchor: none;
   box-shadow: var(--shadow);
   transition: border-color 0.15s;
 }
