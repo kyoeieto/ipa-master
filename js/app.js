@@ -14,6 +14,12 @@
         ...(window.SG_QA_REL || [])
       ],
       qb: window.SG_QB_CASES || []
+    },
+    am: {
+      terms: window.AM_TERMS || [],
+      termsDeep: {},
+      qa: window.AM_QA || [],
+      qb: window.AM_QB || []
     }
   };
 
@@ -216,9 +222,9 @@
     return COURSE_DATA[ui.course] || { terms: [], termsDeep: {}, qa: [], qb: [] };
   }
 
-  // カードに含まれる略称（CA, PKI, CSIRT等）を自動検出し、元の英語＋英単語の一言意味を表示
+  // カードに含まれる略称（CA, PKI, CSIRT, EVM, SRE等）を自動検出し、元の英語＋英単語の一言意味を表示
   function renderAcronymBlock(card) {
-    const dict = window.SG_ACRONYMS || [];
+    const dict = [...(window.SG_ACRONYMS || []), ...(window.AM_ACRONYMS || [])];
     if (dict.length === 0) return '';
     const deep = card.deep || (getCourseData().termsDeep && getCourseData().termsDeep[card.id]) || null;
     const targetText = `${card.term} ${card.reading} ${card.meaning} ${card.tip} ${deep ? (deep.theory + ' ' + deep.around) : ''}`;

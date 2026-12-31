@@ -53,7 +53,7 @@ window.IPA_COURSES = {
     code: 'AM',
     name: '高度情報技術マネジメント試験',
     shortName: '高度マネジメント (新)',
-    status: 'planned',
+    status: 'active',
     targetSchedule: '2027年度〜 新設',
     summary: '従来のITストラテジスト・PM・ITサービスマネージャ・システム監査等を統合した新設の高度区分。CBT・多肢選択式で、経営・IT戦略からプロジェクト・サービス・監査まで実践的なマネジメント判断力が問われます。',
     examFormat: {
