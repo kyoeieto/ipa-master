@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v46';
+  const APP_VERSION = 'v47';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -362,37 +362,32 @@
       </div>
     ` : '';
 
-    // 重要度Sカード（SG）は「1.何を防ぐか → 2.どういう仕組みか → 3.似た技術との違い → 4.英語の正式名称」の4ステップ構成で表示
+    // 重要度Sカード（SG）は「表の英語（最上部）→ 1.目的と役割（願望→手段）→ 2.具体的な仕組み → 3.似た技術との違い → 解説内の略称」
     const sStudy = (window.SG_TERMS_S_STUDY && window.SG_TERMS_S_STUDY[card.id]) || null;
     if (ui.course === 'sg' && card.rank === 'S') {
-      const step1Text = sStudy ? sStudy.prevents : (deep ? deep.intuition : card.meaning);
+      const isAttack = !!(sStudy && sStudy.kind === 'attack');
+      const step1Title = isAttack ? '1. 😈 狙いと手口（何のために・どう攻撃するか）' : '1. 🎯 目的と役割（願望 → 手段）';
+      const step2Title = isAttack ? '2. 🛡️ 仕組みと対策' : '2. ⚙️ 具体的な仕組み';
+      const step1Html = sStudy ? `
+        <div class="causal-pair">
+          <div class="causal-row causal-wish"><span class="causal-tag ${isAttack ? 'tag-attack' : 'tag-wish'}">${isAttack ? '狙い' : '願望'}</span><span>${renderWithHighlights(sStudy.wish, card.id)}</span></div>
+          <div class="causal-arrow">↓</div>
+          <div class="causal-row causal-means"><span class="causal-tag ${isAttack ? 'tag-hand' : 'tag-means'}">${isAttack ? '手口' : '手段'}</span><span>${renderWithHighlights(sStudy.means, card.id)}</span></div>
+        </div>
+      ` : `<div>${renderWithHighlights(deep ? deep.intuition : card.meaning, card.id)}</div>`;
       const step2Text = sStudy ? sStudy.mechanism : (deep ? deep.theory : card.meaning);
       const step3Text = sStudy ? sStudy.diff : (deep ? `${deep.around} ${card.tip || ''}`.trim() : (card.tip || ''));
-      const oneLinerHtml = sStudy && sStudy.oneLiner ? `
-        <div class="s-oneliner-banner">
-          <div class="s-oneliner-label">⚡ まずは一言で覚える</div>
-          <div class="s-oneliner-text">${renderWithHighlights(sStudy.oneLiner, card.id)}</div>
-        </div>
-      ` : '';
-      const step4AcronymHtml = topAcronymHtml || bottomAcronymHtml
-        ? `${topAcronymHtml}${bottomAcronymHtml}`
-        : (card.reading ? `
-          <div class="deep-block deep-acronym">
-            <div class="deep-block-title">4. 🔤 英語の正式名称・読み</div>
-            <div class="acronym-row">${esc(card.reading)}</div>
-          </div>
-        ` : '');
 
       return `
         <div class="term-deep-blocks hl-scope" data-hl-id="${esc(card.id)}">
-          ${oneLinerHtml}
+          ${topAcronymHtml}
           ${diagramHtml}
           <div class="deep-block deep-step1">
-            <div class="deep-block-title">1. 🛡️ 何を防ぐ／何のための技術か</div>
-            <div>${renderWithHighlights(step1Text, card.id)}</div>
+            <div class="deep-block-title">${step1Title}</div>
+            ${step1Html}
           </div>
           <div class="deep-block deep-step2">
-            <div class="deep-block-title">2. ⚙️ どういう仕組みで防ぐのか</div>
+            <div class="deep-block-title">${step2Title}</div>
             <div>${renderWithHighlights(step2Text, card.id)}</div>
           </div>
           <div class="deep-block deep-step3">
@@ -400,7 +395,7 @@
             <div>${renderWithHighlights(step3Text, card.id)}</div>
             ${chipsHtml}
           </div>
-          ${step4AcronymHtml}
+          ${bottomAcronymHtml}
           ${renderHighlightManager(card.id)}
         </div>
       `;

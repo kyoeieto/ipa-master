@@ -1752,6 +1752,47 @@ mark.user-hl.hl-blue {
   line-height: 1.45;
 }
 
+/* 因果ストーリー（願望 → 手段 / 狙い → 手口） */
+.causal-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.causal-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.55;
+}
+
+.causal-means {
+  font-weight: 700;
+  color: #fff;
+}
+
+.causal-arrow {
+  padding-left: 16px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--primary);
+  line-height: 1;
+}
+
+.causal-tag {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  margin-top: 2px;
+}
+
+.tag-wish { background: rgba(251, 191, 36, 0.2); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.45); }
+.tag-means { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45); }
+.tag-attack { background: rgba(248, 113, 113, 0.22); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.45); }
+.tag-hand { background: rgba(244, 114, 182, 0.22); color: #f9a8d4; border: 1px solid rgba(244, 114, 182, 0.45); }
+
 .sync-dot.syncing {
   background: var(--warning);
 }
