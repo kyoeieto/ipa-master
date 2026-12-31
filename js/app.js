@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v27';
+  const APP_VERSION = 'v28';
 
   const COURSE_DATA = {
     sg: {
@@ -781,7 +781,7 @@
     const filterSummary = filterSummaryParts.length > 0 ? filterSummaryParts.join(' / ') : '全分野・すべて';
 
     return `
-      <section class="panel">
+      <section class="panel ${card ? 'cards-panel-with-dock' : ''}">
         <div class="panel-header" style="margin-bottom:8px;">
           <h2 class="panel-title">重要用語 暗記カード</h2>
           <span class="muted">${ui.cardDeck.length > 0 ? `${ui.cardIndex + 1} / ${ui.cardDeck.length} 語` : '0 語'}</span>
@@ -847,15 +847,18 @@
             </div>
           </div>
 
-          <div class="rate-buttons">
-            <button class="btn btn-danger" data-rate="again">✕ もう一度</button>
-            <button class="btn btn-warning" data-rate="fuzzy">△ あいまい</button>
-            <button class="btn btn-success" data-rate="mastered">◎ 覚えた！</button>
-          </div>
-
-          <div class="card-nav-buttons">
-            <button class="btn card-nav-btn" id="cardPrevBtn" ${ui.cardIndex === 0 ? 'disabled' : ''}>← 前のカード</button>
-            <button class="btn btn-primary card-nav-btn" id="cardNextBtn" ${ui.cardIndex >= ui.cardDeck.length - 1 ? 'disabled' : ''}>次のカード →</button>
+          <div class="card-fixed-dock">
+            <div class="card-fixed-dock-inner">
+              <div class="rate-buttons">
+                <button class="btn btn-danger" data-rate="again">✕ もう一度</button>
+                <button class="btn btn-warning" data-rate="fuzzy">△ あいまい</button>
+                <button class="btn btn-success" data-rate="mastered">◎ 覚えた！</button>
+              </div>
+              <div class="card-nav-buttons">
+                <button class="btn card-nav-btn" id="cardPrevBtn" ${ui.cardIndex === 0 ? 'disabled' : ''}>← 前のカード</button>
+                <button class="btn btn-primary card-nav-btn" id="cardNextBtn" ${ui.cardIndex >= ui.cardDeck.length - 1 ? 'disabled' : ''}>次のカード →</button>
+              </div>
+            </div>
           </div>
         `}
       </section>

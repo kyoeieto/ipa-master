@@ -67,22 +67,29 @@ button {
   gap: 10px;
 }
 
+.top-left-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
 }
 
 .brand-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
 }
 
 .brand-title {
   font-weight: 800;
-  font-size: 1.05rem;
-  letter-spacing: 0.04em;
+  font-size: 0.98rem;
+  letter-spacing: 0.03em;
   color: var(--text);
 }
 
@@ -575,25 +582,59 @@ select.input-select {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 0;
 }
 
 .rate-buttons .btn {
-  min-height: 48px;
+  min-height: 44px;
+  padding: 8px 6px;
+  font-size: 0.86rem;
 }
 
 .card-nav-buttons {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-top: 12px;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .card-nav-btn {
-  min-height: 54px;
-  font-size: 1rem;
+  min-height: 46px;
+  font-size: 0.94rem;
   font-weight: 800;
   border-radius: var(--radius-sm);
+}
+
+/* 単語帳の常時固定操作ドック */
+.cards-panel-with-dock {
+  padding-bottom: 132px;
+}
+
+.card-fixed-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(58px + env(safe-area-inset-bottom));
+  z-index: 45;
+  background: rgba(11, 17, 32, 0.96);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border);
+  padding: 8px 12px;
+}
+
+.card-fixed-dock-inner {
+  max-width: 1088px;
+  margin: 0 auto;
+}
+
+@media (min-width: 720px) {
+  .card-fixed-dock {
+    bottom: 0;
+    padding: 10px 16px;
+  }
+  .cards-panel-with-dock {
+    padding-bottom: 120px;
+  }
 }
 
 /* Quiz / Question */
