@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v57';
+  const APP_VERSION = 'v58';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -640,10 +640,10 @@
     //   defense : 目的 → 仕組み（概念・プロトコル・指標・分析）
     //   wish    : 願望 → 手段（現行FE単独カード互換）
     const inlineCausal = (card.wish && card.means)
-      ? { kind: card.kind || 'wish', wish: card.wish, means: card.means, mechanism: card.mechanism || '', diff: card.diff || card.tip || '' }
+      ? { kind: card.kind || 'wish', wish: card.wish, means: card.means, mechanism: card.mechanism || '', diff: card.diff || card.tip || '', trap: card.trap || null, patterns: card.patterns || null }
       : null;
-    const sStudy = inlineCausal || (window.SG_TERMS_S_STUDY && window.SG_TERMS_S_STUDY[card.id]) || null;
-    if (inlineCausal || (ui.course === 'sg' && card.rank === 'S')) {
+    const sStudy = (window.SG_TERMS_S_STUDY && window.SG_TERMS_S_STUDY[card.id]) || inlineCausal || null;
+    if (inlineCausal || (ui.course === 'sg' && sStudy)) {
       const CAUSAL_META = {
         problem: { title: '1. 🔧 困りごとと解決策', left: '困りごと', leftCls: 'tag-problem', right: '解決策', rightCls: 'tag-solution', step2: '2. ⚙️ 具体的な仕組み' },
         attack:  { title: '1. 😈 狙いと手口',       left: '狙い',     leftCls: 'tag-attack',  right: '手口',   rightCls: 'tag-hand',     step2: '2. 🛡️ 仕組みと対策' },
