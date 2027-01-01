@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v59';
+  const APP_VERSION = 'v60';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -98,6 +98,8 @@
     // 用語プレビューポップオーバー状態
     previewTermId: null,
     previewHideTimer: null,
+    // リンクジャンプ戻り履歴（A → B → C → 戻る）
+    navBackStack: [],
     // 講座：思い出すモード状態
     recallFilter: { part: 'all', status: 'all', examTag: 'all', judge: 'priority' },
     recallFilterOpen: false,
@@ -316,20 +318,23 @@
     const dict = [...(window.SG_ACRONYMS || []), ...(window.AM_ACRONYMS || [])];
     const acr = (abbrHint && dict.find((d) => d.abbr === abbrHint)) || findAcronymForCard(card);
     const sStudy = (window.SG_TERMS_S_STUDY && window.SG_TERMS_S_STUDY[card.id]) || null;
-    const desc = (acr && acr.easy)
-      ? acr.easy
-      : (card.wish && card.means)
-        ? `${card.wish} → ${card.means}`
-        : (sStudy && sStudy.means)
-          ? sStudy.means
-          : (card.meaning || '');
+    const parts = [];
+    if (acr && acr.easy) parts.push(acr.easy);
+    if (card.wish && card.means) {
+      parts.push(`${card.wish} → ${card.means}`);
+    } else if (sStudy && sStudy.wish && sStudy.means) {
+      parts.push(`${sStudy.wish} → ${sStudy.means}`);
+    } else if (card.meaning && !(acr && acr.easy && acr.easy === card.meaning)) {
+      parts.push(card.meaning);
+    }
+    const desc = parts.join('\n') || (card.meaning || '');
     return {
       termId: card.id,
       title: card.term || '',
       read: (acr && acr.read) ? acr.read : (card.reading || ''),
       en: (acr && acr.full) ? acr.full : '',
       words: (acr && acr.words) ? acr.words : '',
-      desc: desc.length > 130 ? `${desc.slice(0, 130)}…` : desc
+      desc
     };
   }
 
@@ -557,7 +562,11 @@
     if (dict.length === 0) return { topHtml: '', bottomHtml: '' };
     const deep = card.deep || (getCourseData().termsDeep && getCourseData().termsDeep[card.id]) || null;
     const sStudy = (window.SG_TERMS_S_STUDY && window.SG_TERMS_S_STUDY[card.id]) || null;
-    const sStudyText = sStudy ? `${sStudy.wish || ''} ${sStudy.means || ''} ${sStudy.mechanism || ''} ${sStudy.diff || ''} ${(sStudy.patterns || []).map((p) => `${p.q || ''} ${p.a || ''} ${p.note || ''}`).join(' ')}` : '';
+    const trapText = sStudy
+      ? (Array.isArray(sStudy.traps) ? sStudy.traps : (sStudy.trap ? [sStudy.trap] : []))
+          .map((tr) => `${tr.wrong || ''} ${tr.reason || ''} ${tr.right || ''}`).join(' ')
+      : '';
+    const sStudyText = sStudy ? `${sStudy.wish || ''} ${sStudy.means || ''} ${sStudy.mechanism || ''} ${sStudy.diff || ''} ${trapText} ${(sStudy.patterns || []).map((p) => `${p.q || ''} ${p.a || ''} ${p.note || ''}`).join(' ')}` : '';
     const headText = `${card.term || ''} ${card.reading || ''}`;
     const bodyText = `${card.meaning || ''} ${card.tip || ''} ${card.wish || ''} ${card.means || ''} ${card.mechanism || ''} ${card.diff || ''} ${sStudyText} ${deep ? `${deep.intuition || ''} ${deep.theory || ''} ${deep.around || ''}` : ''}`;
 
@@ -641,7 +650,7 @@
     //   defense : 目的 → 仕組み（概念・プロトコル・指標・分析）
     //   wish    : 願望 → 手段（現行FE単独カード互換）
     const inlineCausal = (card.wish && card.means)
-      ? { kind: card.kind || 'wish', wish: card.wish, means: card.means, mechanism: card.mechanism || '', diff: card.diff || card.tip || '', trap: card.trap || null, patterns: card.patterns || null }
+      ? { kind: card.kind || 'wish', wish: card.wish, means: card.means, mechanism: card.mechanism || '', diff: card.diff || card.tip || '', trap: card.trap || null, traps: card.traps || null, patterns: card.patterns || null }
       : null;
     const sStudy = (window.SG_TERMS_S_STUDY && window.SG_TERMS_S_STUDY[card.id]) || inlineCausal || null;
     if (inlineCausal || (ui.course === 'sg' && sStudy)) {
@@ -663,11 +672,20 @@
       const step2Text = sStudy ? sStudy.mechanism : (deep ? deep.theory : card.meaning);
       const step3Text = sStudy ? sStudy.diff : (deep ? `${deep.around} ${card.tip || ''}`.trim() : (card.tip || ''));
       const diffNum = step2Text ? 3 : 2;
-      const trapHtml = sStudy && sStudy.trap ? `
-        <div class="trap-box">
-          <div class="trap-row trap-wrong">⚠️ よく出る引っかけ：「${renderWithHighlights(sStudy.trap.wrong, card.id)}」→ <strong>❌ 誤り</strong></div>
-          <div class="trap-reason">（理由：${renderWithHighlights(sStudy.trap.reason, card.id)}）</div>
-          <div class="trap-row trap-right">⭕ <strong>正解</strong>：${renderWithHighlights(sStudy.trap.right, card.id)}</div>
+      const trapList = sStudy
+        ? (Array.isArray(sStudy.traps) && sStudy.traps.length > 0
+            ? sStudy.traps
+            : (sStudy.trap ? [sStudy.trap] : []))
+        : [];
+      const trapHtml = trapList.length > 0 ? `
+        <div class="trap-list">
+          ${trapList.map((tr, i) => `
+            <div class="trap-box">
+              <div class="trap-row trap-wrong">⚠️ よく出る引っかけ${trapList.length > 1 ? ` ${i + 1}` : ''}：「${renderWithHighlights(tr.wrong, card.id)}」→ <strong>❌ 誤り</strong></div>
+              <div class="trap-reason">（理由：${renderWithHighlights(tr.reason, card.id)}）</div>
+              <div class="trap-row trap-right">⭕ <strong>正解</strong>：${renderWithHighlights(tr.right, card.id)}</div>
+            </div>
+          `).join('')}
         </div>
       ` : '';
       const patternsHtml = sStudy && Array.isArray(sStudy.patterns) && sStudy.patterns.length > 0 ? `
@@ -1271,8 +1289,18 @@
     if (ui.cardFilter.kind === 'summary') filterSummaryParts.push('体系まとめ');
     const filterSummary = filterSummaryParts.length > 0 ? filterSummaryParts.join(' / ') : '全分野・すべて';
 
+    const backEntry = ui.navBackStack.length > 0 ? ui.navBackStack[ui.navBackStack.length - 1] : null;
+    const backBarHtml = backEntry ? `
+      <div class="jump-back-bar">
+        <button type="button" class="btn btn-sm jump-back-btn" id="jumpBackBtn">
+          ← 元の「${esc(backEntry.label)}」へ戻る${ui.navBackStack.length > 1 ? ` <span class="muted">(${ui.navBackStack.length})</span>` : ''}
+        </button>
+      </div>
+    ` : '';
+
     return `
       <section class="panel ${card ? 'cards-panel-with-dock' : ''}">
+        ${backBarHtml}
         <div class="panel-header" style="margin-bottom:8px;">
           <h2 class="panel-title">重要用語 暗記カード</h2>
           <span class="muted">${ui.cardDeck.length > 0 ? `${ui.cardIndex + 1} / ${ui.cardDeck.length} 語` : '0 語'}</span>
@@ -1576,6 +1604,7 @@
       rebuildCardDeck(false);
       render();
     });
+    document.getElementById('jumpBackBtn')?.addEventListener('click', () => goBackFromJump());
     document.getElementById('cardOpenListBtn')?.addEventListener('click', () => setView('list'));
     document.getElementById('cardShuffleBtn')?.addEventListener('click', () => {
       rebuildCardDeck(true);
@@ -2848,13 +2877,26 @@
           const st = (cTerms[t.id] && cTerms[t.id].status) || 'unseen';
           const acr = findAcronymForCard(t);
           const sStudy = (window.SG_TERMS_S_STUDY && window.SG_TERMS_S_STUDY[t.id]) || null;
-          const shortDesc = (acr && acr.easy)
-            ? acr.easy
-            : (sStudy && sStudy.means)
-              ? sStudy.means
-              : (t.means || t.meaning || '');
           const rankBadge = t.rank ? `<span class="badge badge-${esc(String(t.rank).toLowerCase())}">${esc(t.rank)}</span>` : '';
           const summaryBadge = isSummaryCard(t) ? `<span class="badge badge-b">まとめ</span>` : '';
+          let fullDetailHtml = '';
+          if (!hide) {
+            const blocks = [];
+            if (acr && acr.full) {
+              blocks.push(`<div class="wl-item-en">${esc(acr.full)}${acr.words ? `<span class="wl-item-words">（${esc(acr.words)}）</span>` : ''}</div>`);
+            }
+            if (acr && acr.easy) {
+              blocks.push(`<div class="wl-item-easy">👉 ${esc(acr.easy)}</div>`);
+            }
+            if (sStudy && sStudy.wish && sStudy.means) {
+              blocks.push(`<div class="wl-item-desc">${esc(sStudy.wish)}<br><strong>→</strong> ${esc(sStudy.means)}</div>`);
+            } else if (t.wish && t.means) {
+              blocks.push(`<div class="wl-item-desc">${esc(t.wish)}<br><strong>→</strong> ${esc(t.means)}</div>`);
+            } else if (t.meaning) {
+              blocks.push(`<div class="wl-item-desc">${esc(t.meaning)}</div>`);
+            }
+            fullDetailHtml = blocks.join('');
+          }
           return `
             <div class="wl-item ${hide ? 'is-hidden' : ''}" data-wl-jump="${esc(t.id)}" data-term-preview="${esc(t.id)}"${acr ? ` data-term-abbr="${esc(acr.abbr)}"` : ''} role="button" tabindex="0">
               <div class="wl-item-main">
@@ -2864,7 +2906,7 @@
                   ${summaryBadge}
                   <span class="wl-item-title">${esc(t.term)}</span>
                 </div>
-                ${hide ? '' : `${acr && acr.full ? `<div class="wl-item-en">${esc(acr.full)}</div>` : ''}<div class="wl-item-desc">${esc(shortDesc)}</div>`}
+                ${fullDetailHtml}
               </div>
               <button type="button" class="wl-peek-btn" data-wl-peek="${esc(t.id)}"${acr ? ` data-term-abbr="${esc(acr.abbr)}"` : ''} title="英語・直感解説を表示" aria-label="${esc(t.term)}の解説を表示">ⓘ</button>
             </div>
@@ -3370,7 +3412,76 @@
     }
   }
 
-  function jumpToTermCard(termId) {
+  function pushBackSnapshot(targetTermId) {
+    const viewNames = {
+      list: '単語帳一覧',
+      highlights: 'ハイライト一覧',
+      home: 'ホーム',
+      qa: '科目A 4択',
+      qb: '科目B ケース',
+      notes: 'メモ帳',
+      settings: 'データ管理'
+    };
+    let snap = null;
+    if (ui.view === 'cards') {
+      const cur = ui.cardDeck[ui.cardIndex];
+      if (!cur || cur.id === targetTermId) return;
+      snap = {
+        view: 'cards',
+        course: ui.course,
+        cardId: cur.id,
+        cardFlipped: ui.cardFlipped,
+        cardFilter: { ...ui.cardFilter },
+        cardDeckIds: ui.cardDeck.map((c) => c.id),
+        scrollY: window.scrollY || 0,
+        label: cur.term
+      };
+    } else {
+      snap = {
+        view: ui.view,
+        course: ui.course,
+        scrollY: window.scrollY || 0,
+        label: viewNames[ui.view] || '前の画面'
+      };
+    }
+    ui.navBackStack.push(snap);
+    if (ui.navBackStack.length > 20) ui.navBackStack.shift();
+  }
+
+  function goBackFromJump() {
+    if (ui.navBackStack.length === 0) return;
+    hideTermPreview(true);
+    const snap = ui.navBackStack.pop();
+    if (snap.course && snap.course !== ui.course) {
+      ui.course = snap.course;
+      window.IPAStorage.setActiveCourse(snap.course);
+    }
+    if (snap.view === 'cards') {
+      ui.cardFilter = { ...(snap.cardFilter || { domain: 'all', status: 'all', rank: 'all', kind: 'all' }) };
+      const allTerms = getCourseData().terms || [];
+      if (Array.isArray(snap.cardDeckIds) && snap.cardDeckIds.length > 0) {
+        const byId = new Map(allTerms.map((t) => [t.id, t]));
+        const restored = snap.cardDeckIds.map((id) => byId.get(id)).filter(Boolean);
+        ui.cardDeck = restored.length > 0 ? restored : [];
+      }
+      if (ui.cardDeck.length === 0) rebuildCardDeck(false);
+      const idx = ui.cardDeck.findIndex((t) => t.id === snap.cardId);
+      ui.cardIndex = idx >= 0 ? idx : 0;
+      ui.cardFlipped = !!snap.cardFlipped;
+      ui.view = 'cards';
+      syncNavUI();
+      render();
+      requestAnimationFrame(() => window.scrollTo({ top: snap.scrollY || 0, behavior: 'instant' }));
+      return;
+    }
+    ui.view = snap.view || 'home';
+    syncNavUI();
+    render();
+    requestAnimationFrame(() => window.scrollTo({ top: snap.scrollY || 0, behavior: 'instant' }));
+  }
+
+  function jumpToTermCard(termId, skipHistory) {
+    if (!skipHistory) pushBackSnapshot(termId);
     ui.cardFilter = { domain: 'all', status: 'all', rank: 'all', kind: 'all' };
     rebuildCardDeck(false);
     const idx = ui.cardDeck.findIndex((t) => t.id === termId);
