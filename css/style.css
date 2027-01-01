@@ -1306,6 +1306,8 @@ mark.user-hl {
   color: #0b1120;
   font-weight: 700;
   cursor: pointer;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
 mark.user-hl.hl-yellow {

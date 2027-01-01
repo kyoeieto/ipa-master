@@ -12,6 +12,7 @@ window.SG_ACRONYMS = [
   { abbr: 'BEC', read: 'ビーイーシー', ja: 'ビジネスメール詐欺', full: 'Business Email Compromise', easy: '社長や取引先になりすまして偽口座へ振り込ませる詐欺メール', words: 'Compromise＝侵害・乗っ取り・悪用' },
   { abbr: 'DDoS', read: 'ディードス', ja: '分散型サービス妨害攻撃', full: 'Distributed Denial of Service', easy: '乗っ取った大量のPCから一斉アクセスしてサイトをパンクさせる攻撃', words: 'Distributed＝分散型 / Denial＝拒否・妨害' },
   { abbr: 'DoS', read: 'ドス', ja: 'サービス妨害攻撃', full: 'Denial of Service', easy: '大量のデータやアクセスを送りつけてサイトをダウンさせる攻撃', words: 'Denial＝拒否・サービス妨害' },
+  { abbr: 'CDN', read: 'シーディーエヌ', ja: 'コンテンツ配信ネットワーク', full: 'Content Delivery Network', easy: '世界中にコピーサーバを置いてアクセスを分散・吸収し、本物のサーバを守る配達網', words: 'Content＝Webや画像の中身 / Delivery＝配信 / Network＝網' },
   { abbr: 'MFA', read: 'エムエフエー', ja: '多要素認証', full: 'Multi-Factor Authentication', easy: 'パスワード＋スマホ確認コードなど「違う種類2つ以上」の鍵で入る仕組み', words: 'Factor＝要素 / Authentication＝本人認証' },
   { abbr: 'SFA', read: 'エスエフエー', ja: '単一要素認証', full: 'Single-Factor Authentication', easy: 'パスワードだけなど、1種類だけでログインするシンプルな認証', words: 'Single-Factor＝単一要素' },
   { abbr: 'FRR', read: 'エフアールアール', ja: '本人拒否率', full: 'False Rejection Rate', easy: '指紋や顔認証で「本人なのに間違えて弾かれてしまう確率」', words: 'False＝誤った / Rejection＝拒否（本人を弾く率）' },

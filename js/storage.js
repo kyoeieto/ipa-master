@@ -195,7 +195,7 @@ ITシステムの構築・運用に必要な基礎知識を体系的に身につ
 
   function addHighlight(courseId, itemId, text, color = 'yellow') {
     const clean = String(text || '').trim();
-    if (!itemId || clean.length < 1 || clean.length > 160) return [];
+    if (!itemId || clean.length < 1 || clean.length > 400) return [];
     const state = load();
     const c = ensureCourse(state, courseId);
     const list = c.highlights[itemId] || [];

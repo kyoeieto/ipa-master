@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v55';
+  const APP_VERSION = 'v56';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -220,18 +220,31 @@
       hideHlToolbar();
       return;
     }
-    const text = sel.toString().trim();
-    if (!text || text.length > 160 || text.includes('\n')) {
+    const rawText = sel.toString();
+    const trimmed = rawText.trim();
+    const segments = rawText
+      .split(/\r?\n+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0 && s.length <= 400);
+    if (!segments.length || trimmed.length > 600) {
       hideHlToolbar();
       return;
     }
-    const anchorEl = sel.anchorNode?.nodeType === 1 ? sel.anchorNode : sel.anchorNode?.parentElement;
-    const scope = anchorEl?.closest?.('.hl-scope[data-hl-id]');
+    const nodeToEl = (n) => (n?.nodeType === 1 ? n : n?.parentElement);
+    let rangeScope = null;
+    try {
+      const range = sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+      rangeScope = nodeToEl(range?.commonAncestorContainer)?.closest?.('.hl-scope[data-hl-id]');
+    } catch (_) {}
+    const scope =
+      nodeToEl(sel.anchorNode)?.closest?.('.hl-scope[data-hl-id]') ||
+      nodeToEl(sel.focusNode)?.closest?.('.hl-scope[data-hl-id]') ||
+      rangeScope;
     if (!scope) {
       hideHlToolbar();
       return;
     }
-    ui.pendingHighlight = { itemId: scope.dataset.hlId, text };
+    ui.pendingHighlight = { itemId: scope.dataset.hlId, text: trimmed, segments };
     const tb = document.getElementById('hlToolbar');
     if (tb) {
       tb.classList.add('show');
@@ -302,8 +315,10 @@
     const dict = [...(window.SG_ACRONYMS || []), ...(window.AM_ACRONYMS || [])];
     if (dict.length === 0) return { topHtml: '', bottomHtml: '' };
     const deep = card.deep || (getCourseData().termsDeep && getCourseData().termsDeep[card.id]) || null;
+    const sStudy = (window.SG_TERMS_S_STUDY && window.SG_TERMS_S_STUDY[card.id]) || null;
+    const sStudyText = sStudy ? `${sStudy.wish || ''} ${sStudy.means || ''} ${sStudy.mechanism || ''} ${sStudy.diff || ''} ${(sStudy.patterns || []).map((p) => `${p.q || ''} ${p.a || ''} ${p.note || ''}`).join(' ')}` : '';
     const headText = `${card.term || ''} ${card.reading || ''}`;
-    const bodyText = `${card.meaning || ''} ${card.tip || ''} ${card.wish || ''} ${card.means || ''} ${card.mechanism || ''} ${card.diff || ''} ${deep ? (deep.intuition + ' ' + deep.theory + ' ' + deep.around) : ''}`;
+    const bodyText = `${card.meaning || ''} ${card.tip || ''} ${card.wish || ''} ${card.means || ''} ${card.mechanism || ''} ${card.diff || ''} ${sStudyText} ${deep ? `${deep.intuition || ''} ${deep.theory || ''} ${deep.around || ''}` : ''}`;
 
     const matchIn = (text, abbr) => {
       const isAscii = /^[A-Za-z0-9-]+$/.test(abbr);
@@ -2941,7 +2956,7 @@
     if (q) {
       const hits = terms.filter((t) => {
         const deep = t.deep || (data.termsDeep && data.termsDeep[t.id]) || null;
-        const deepText = deep ? `${deep.intuition} ${deep.theory} ${deep.around}` : '';
+        const deepText = deep ? `${deep.intuition || ''} ${deep.theory || ''} ${deep.around || ''}` : '';
         return `${t.term} ${t.reading} ${t.meaning || ''} ${t.tip || ''} ${t.wish || ''} ${t.means || ''} ${t.mechanism || ''} ${t.diff || ''} ${deepText}`.toLowerCase().includes(qLower);
       }).sort((a, b) => {
         const aTerm = a.term.toLowerCase();
@@ -3343,11 +3358,17 @@
       const applyColor = (e) => {
         e.preventDefault();
         if (!ui.pendingHighlight) return;
-        const { itemId, text } = ui.pendingHighlight;
-        window.IPAStorage.addHighlight(ui.course, itemId, text, btn.dataset.hlColor);
+        const { itemId, text, segments } = ui.pendingHighlight;
+        const targets = Array.isArray(segments) && segments.length > 0 ? segments : [text];
+        targets.forEach((seg) => {
+          window.IPAStorage.addHighlight(ui.course, itemId, seg, btn.dataset.hlColor);
+        });
         window.getSelection()?.removeAllRanges();
         hideHlToolbar();
-        showToast(`「${text.slice(0, 14)}${text.length > 14 ? '…' : ''}」をハイライトしました`);
+        const label = targets.length > 1
+          ? `選択した${targets.length}行をハイライトしました`
+          : `「${targets[0].slice(0, 14)}${targets[0].length > 14 ? '…' : ''}」をハイライトしました`;
+        showToast(label);
         if (ui.lookupOpen) renderLookupBody();
         render();
       };
