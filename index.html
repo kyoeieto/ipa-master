@@ -23,7 +23,7 @@
           <button class="menu-toggle-btn" id="openNavDrawerBtn" type="button" aria-label="メニューを開く">☰</button>
           <div class="brand">
             <img src="./icon.svg" alt="IPA MASTER" class="brand-icon" />
-            <div class="brand-title">IPA MASTER <span class="brand-ver" id="brandVer" role="button" tabindex="0" title="クリックで最新版へ更新">v56</span></div>
+            <div class="brand-title">IPA MASTER <span class="brand-ver" id="brandVer" role="button" tabindex="0" title="クリックで最新版へ更新">v57</span></div>
           </div>
         </div>
         <div class="top-status-group">
@@ -74,6 +74,7 @@
       <button class="nav-btn" data-view="recall" id="navRecallBtn" style="display:none;">🧠 思い出す</button>
       <button class="nav-btn" data-view="keypoints" id="navKeypointsBtn" style="display:none;">📌 要点カード</button>
       <button class="nav-btn" data-view="cards">単語帳</button>
+      <button class="nav-btn" data-view="list">📋 一覧</button>
       <button class="nav-btn" data-view="qa" id="navQaBtn">科目A 4択</button>
       <button class="nav-btn" data-view="qb" id="navQbBtn">科目B ケース</button>
       <button class="nav-btn" data-view="mock" id="navMockBtn">本番模擬試験</button>
@@ -99,6 +100,7 @@
           <button class="drawer-nav-btn" data-view="recall" id="drawerRecallBtn" style="display:none;">🧠 思い出す（メイン）</button>
           <button class="drawer-nav-btn" data-view="keypoints" id="drawerKeypointsBtn" style="display:none;">📌 要点カード</button>
           <button class="drawer-nav-btn" data-view="cards">🃏 単語帳</button>
+          <button class="drawer-nav-btn" data-view="list">📋 単語帳一覧</button>
           <button class="drawer-nav-btn" data-view="qa" id="drawerQaBtn">✅ 科目A 4択</button>
           <button class="drawer-nav-btn" data-view="qb" id="drawerQbBtn">📄 科目B ケース</button>
           <button class="drawer-nav-btn" data-view="mock" id="drawerMockBtn">⏱ 本番模擬試験</button>
@@ -131,6 +133,24 @@
     <button class="hl-pick-btn hl-pick-pink" data-hl-color="pink">ピンク</button>
     <button class="hl-pick-btn hl-pick-blue" data-hl-color="blue">青</button>
     <button class="hl-pick-btn" id="hlCancelBtn">✕</button>
+  </div>
+
+  <!-- 用語プレビューポップオーバー（Macホバー／タブレットタップ共通） -->
+  <div class="term-preview-popover" id="termPreviewPopover" role="dialog" aria-label="用語プレビュー" aria-hidden="true">
+    <div class="tp-head">
+      <div class="tp-title-wrap">
+        <span class="tp-title" id="tpTitle"></span>
+        <span class="tp-read" id="tpRead"></span>
+      </div>
+      <button type="button" class="tp-close" id="tpCloseBtn" aria-label="閉じる">✕</button>
+    </div>
+    <div class="tp-en" id="tpEn" style="display:none;"></div>
+    <div class="tp-words" id="tpWords" style="display:none;"></div>
+    <div class="tp-desc" id="tpDesc"></div>
+    <div class="tp-actions">
+      <button type="button" class="btn btn-sm btn-primary" id="tpJumpBtn">🃏 単語帳へ飛ぶ</button>
+      <button type="button" class="btn btn-sm" id="tpDetailBtn">🔍 詳細</button>
+    </div>
   </div>
 
   <!-- クラウド同期モーダル -->

@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v56';
+  const APP_VERSION = 'v57';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -92,6 +92,11 @@
     noteEditing: false,
     // ハイライト一覧フィルタ
     hlColorFilter: 'all',
+    // 単語帳一覧フィルタ
+    listFilter: { q: '', domain: 'all', rank: 'all', status: 'all', kind: 'all' },
+    // 用語プレビューポップオーバー状態
+    previewTermId: null,
+    previewHideTimer: null,
     // 講座：思い出すモード状態
     recallFilter: { part: 'all', status: 'all', examTag: 'all', judge: 'priority' },
     recallFilterOpen: false,
@@ -160,7 +165,239 @@
     return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 
-  // 保存済みハイライト＋重要語（「〜」）の上品な太字強調を安全に適用
+  // 保存済みハイライト＋重要語（「〜」）太字強調＋本文中用語のアンダーライン自動リンク
+  const termLinkCache = {};
+
+  function findBestAcronymMatch(dictItem, terms) {
+    const abbr = dictItem.abbr || '';
+    const isAscii = /^[A-Za-z0-9-]+$/.test(abbr);
+    const matches = terms.filter((t) => {
+      const head = `${t.term || ''} ${t.reading || ''}`;
+      if (isAscii) {
+        return new RegExp(`(^|[^A-Za-z0-9])${escRegex(abbr)}($|[^A-Za-z0-9])`).test(head);
+      }
+      return (t.term || '').includes(abbr);
+    });
+    if (matches.length === 0) return null;
+    // 単独カードを優先し、タイトルが短い（より直接的な）カードを優先
+    matches.sort((a, b) => {
+      const sa = isSummaryCard(a) ? 1 : 0;
+      const sb = isSummaryCard(b) ? 1 : 0;
+      if (sa !== sb) return sa - sb;
+      const ea = stripParentheticalHint(a.term).toUpperCase() === abbr.toUpperCase() ? 0 : 1;
+      const eb = stripParentheticalHint(b.term).toUpperCase() === abbr.toUpperCase() ? 0 : 1;
+      if (ea !== eb) return ea - eb;
+      return (a.term || '').length - (b.term || '').length;
+    });
+    return matches[0];
+  }
+
+  function findAcronymForCard(card) {
+    const dict = [...(window.SG_ACRONYMS || []), ...(window.AM_ACRONYMS || [])];
+    const shortTitle = stripParentheticalHint(card.term || '').trim();
+    const head = `${card.term || ''} ${card.reading || ''}`;
+    let hit = dict.find((d) => d.abbr && d.abbr.toUpperCase() === shortTitle.toUpperCase());
+    if (hit) return hit;
+    hit = dict.find((d) => {
+      if (!d.abbr || !/^[A-Za-z0-9-]+$/.test(d.abbr)) return false;
+      return new RegExp(`(^|[^A-Za-z0-9])${escRegex(d.abbr)}($|[^A-Za-z0-9])`).test(head);
+    });
+    return hit || null;
+  }
+
+  function getTermLinkIndex() {
+    const courseId = ui.course;
+    const data = getCourseData();
+    const terms = data.terms || [];
+    const sig = `${courseId}:${terms.length}`;
+    if (termLinkCache[courseId] && termLinkCache[courseId].sig === sig) {
+      return termLinkCache[courseId];
+    }
+
+    const map = new Map();
+    const addKey = (key, termId, acr) => {
+      if (!key || !termId) return;
+      if (map.has(key)) return;
+      map.set(key, { key, termId, abbr: acr ? acr.abbr : '' });
+    };
+
+    // 1) 実務で頻出する別名・フレーズ
+    if (courseId === 'sg') {
+      const aliases = [
+        ['アウトバウンド通信監視', 't240'],
+        ['インバウンド', 't240'],
+        ['アウトバウンド', 't240'],
+        ['入口対策', 't240'],
+        ['出口対策', 't240'],
+        ['ボットネット', 't016'],
+        ['C&Cサーバ', 't016'],
+        ['DNS水責め', 't214'],
+        ['DNSキャッシュポイズニング', 't058'],
+        ['ランサムウェア', 't003'],
+        ['フィッシング', 't089'],
+        ['ゼロデイ攻撃', 't008'],
+        ['パスワードリスト攻撃', 't009'],
+        ['パスワードスプレー攻撃', 't102'],
+        ['SQLインジェクション', 't036'],
+        ['ディレクトリトラバーサル', 't153'],
+        ['バッファオーバーフロー', 't155'],
+        ['OSコマンドインジェクション', 't154'],
+        ['ディジタルフォレンジックス', 't023'],
+        ['イミュータブルバックアップ', 't109'],
+        ['ラテラルムーブメント', 't220'],
+        ['ハルシネーション', 't173'],
+        ['データポイズニング', 't179'],
+        ['ディープフェイク', 't184'],
+        ['サンドボックス', 't164'],
+        ['シャドーAI', 't183']
+      ];
+      aliases.forEach(([alias, id]) => {
+        if (terms.some((t) => t.id === id)) addKey(alias, id, null);
+      });
+    }
+
+    // 2) 略称辞典（CDN, SIEM, EDR, DMARC 等）
+    const dict = courseId === 'aidev' ? [] : [...(window.SG_ACRONYMS || []), ...(window.AM_ACRONYMS || [])];
+    dict.forEach((item) => {
+      const abbr = (item.abbr || '').trim();
+      if (!abbr || abbr.length < 2) return;
+      const card = findBestAcronymMatch(item, terms);
+      if (card) addKey(abbr, card.id, item);
+    });
+
+    // 3) 単独カードの短い見出し名（4文字以上、汎用すぎる語は除外）
+    const stopWords = new Set(['情報セキュリティ', 'クラウド', 'ネットワーク', 'セキュリティ', 'データベース', 'システム']);
+    terms.forEach((t) => {
+      if (isSummaryCard(t)) return;
+      const short = stripParentheticalHint(t.term || '').trim();
+      if (short.length >= 4 && short.length <= 24 && !/[・／\/]/.test(short) && !stopWords.has(short)) {
+        addKey(short, t.id, null);
+      }
+    });
+
+    const keys = [...map.keys()].sort((a, b) => b.length - a.length);
+    const regex = keys.length > 0 ? new RegExp(keys.map(escRegex).join('|'), 'g') : null;
+    const built = { sig, map, regex };
+    termLinkCache[courseId] = built;
+    return built;
+  }
+
+  function applyInlineTermLinks(html, itemId) {
+    const idx = getTermLinkIndex();
+    if (!idx.regex) return html;
+    // HTMLタグとハイライト退避トークンを除いたプレーン文字列だけにリンクを付ける
+    const parts = html.split(/(<[^>]+>|\u0000HL\d+\u0000)/g);
+    const linkedIds = new Set();
+    return parts.map((part) => {
+      if (!part || part.startsWith('<') || part.startsWith('\u0000HL')) return part;
+      return part.replace(idx.regex, (matched, offset, fullStr) => {
+        const entry = idx.map.get(matched);
+        if (!entry || entry.termId === itemId) return matched;
+        // 英数字略称は前後に英数字が続かない場合のみ一致（CAがSCANやCAPTCHAに誤爆するのを防止）
+        if (/^[A-Za-z0-9-]+$/.test(matched)) {
+          const prev = offset > 0 ? fullStr[offset - 1] : '';
+          const next = offset + matched.length < fullStr.length ? fullStr[offset + matched.length] : '';
+          if (/[A-Za-z0-9]/.test(prev) || /[A-Za-z0-9]/.test(next)) return matched;
+        }
+        // 同じ段落内で同じ単語へのリンクが過剰に並ばないよう、1回目だけ付ける
+        if (linkedIds.has(entry.termId)) return matched;
+        linkedIds.add(entry.termId);
+        const abbrAttr = entry.abbr ? ` data-term-abbr="${esc(entry.abbr)}"` : '';
+        return `<span class="inline-term-link" data-term-preview="${esc(entry.termId)}"${abbrAttr} tabindex="0">${matched}</span>`;
+      });
+    }).join('');
+  }
+
+  function getTermPreviewInfo(termId, abbrHint) {
+    const data = getCourseData();
+    const card = (data.terms || []).find((t) => t.id === termId);
+    if (!card) return null;
+    const dict = [...(window.SG_ACRONYMS || []), ...(window.AM_ACRONYMS || [])];
+    const acr = (abbrHint && dict.find((d) => d.abbr === abbrHint)) || findAcronymForCard(card);
+    const sStudy = (window.SG_TERMS_S_STUDY && window.SG_TERMS_S_STUDY[card.id]) || null;
+    const desc = (acr && acr.easy)
+      ? acr.easy
+      : (card.wish && card.means)
+        ? `${card.wish} → ${card.means}`
+        : (sStudy && sStudy.means)
+          ? sStudy.means
+          : (card.meaning || '');
+    return {
+      termId: card.id,
+      title: card.term || '',
+      read: (acr && acr.read) ? acr.read : (card.reading || ''),
+      en: (acr && acr.full) ? acr.full : '',
+      words: (acr && acr.words) ? acr.words : '',
+      desc: desc.length > 130 ? `${desc.slice(0, 130)}…` : desc
+    };
+  }
+
+  function positionTermPreview(anchorEl) {
+    const pop = document.getElementById('termPreviewPopover');
+    if (!pop || !anchorEl) return;
+    const rect = anchorEl.getBoundingClientRect();
+    const popRect = pop.getBoundingClientRect();
+    const pw = popRect.width || 320;
+    const ph = popRect.height || 150;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let left = rect.left + rect.width / 2 - pw / 2;
+    left = Math.max(12, Math.min(vw - pw - 12, left));
+    let top = rect.bottom + 8;
+    if (top + ph > vh - 12) {
+      top = Math.max(12, rect.top - ph - 8);
+    }
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  }
+
+  function showTermPreview(termId, anchorEl, abbrHint) {
+    const pop = document.getElementById('termPreviewPopover');
+    const info = getTermPreviewInfo(termId, abbrHint);
+    if (!pop || !info) return;
+    if (ui.previewHideTimer) {
+      clearTimeout(ui.previewHideTimer);
+      ui.previewHideTimer = null;
+    }
+    ui.previewTermId = info.termId;
+    document.getElementById('tpTitle').textContent = info.title;
+    document.getElementById('tpRead').textContent = info.read ? `[${info.read}]` : '';
+    const enEl = document.getElementById('tpEn');
+    const wordsEl = document.getElementById('tpWords');
+    if (info.en) {
+      enEl.textContent = info.en;
+      enEl.style.display = '';
+    } else {
+      enEl.style.display = 'none';
+    }
+    if (info.words) {
+      wordsEl.textContent = info.words;
+      wordsEl.style.display = '';
+    } else {
+      wordsEl.style.display = 'none';
+    }
+    document.getElementById('tpDesc').textContent = info.desc;
+    pop.classList.add('show');
+    pop.setAttribute('aria-hidden', 'false');
+    positionTermPreview(anchorEl);
+  }
+
+  function hideTermPreview(immediate) {
+    const pop = document.getElementById('termPreviewPopover');
+    if (!pop) return;
+    if (ui.previewHideTimer) {
+      clearTimeout(ui.previewHideTimer);
+      ui.previewHideTimer = null;
+    }
+    const doHide = () => {
+      ui.previewTermId = null;
+      pop.classList.remove('show');
+      pop.setAttribute('aria-hidden', 'true');
+    };
+    if (immediate) doHide();
+    else ui.previewHideTimer = setTimeout(doHide, 220);
+  }
+
   function renderWithHighlights(rawText, itemId) {
     let html = esc(rawText);
     const list = window.IPAStorage.getHighlights(ui.course, itemId) || [];
@@ -182,6 +419,9 @@
 
     // ② カギ括弧内の核心語（2〜22文字・トークン未含有）をさりげなく太字強調
     html = html.replace(/「([^「」\u0000]{2,22})」/g, '「<strong class="key-em">$1</strong>」');
+
+    // ③ 本文中の用語・略称（CDNなど）にホバー／タップ可能なアンダーラインを付与
+    html = applyInlineTermLinks(html, itemId);
 
     tokens.forEach((tag, idx) => {
       html = html.split(`\u0000HL${idx}\u0000`).join(tag);
@@ -559,6 +799,7 @@
   }
 
   function setView(view) {
+    hideTermPreview(true);
     if (ui.mockSession && !ui.mockSession.finished && ui.view === 'mock' && view !== 'mock') {
       if (!confirm('模擬試験の途中です。中断して別画面へ移動しますか？')) return;
       stopMockTimer();
@@ -580,6 +821,7 @@
   }
 
   function setCourse(courseId) {
+    hideTermPreview(true);
     if (ui.mockSession && !ui.mockSession.finished) {
       if (!confirm('模擬試験の途中です。中断してコースを切り替えますか？')) return;
       stopMockTimer();
@@ -638,6 +880,10 @@
         if (ui.cardDeck.length === 0) rebuildCardDeck(false);
         main.innerHTML = renderCards();
         bindCardEvents();
+        break;
+      case 'list':
+        main.innerHTML = renderWordList();
+        bindWordListEvents();
         break;
       case 'qa':
         main.innerHTML = renderQA();
@@ -1038,6 +1284,7 @@
           <button type="button" class="btn btn-sm ${ui.cardStrictMode ? 'btn-warning' : ''}" id="cardStrictBtn" title="表面の日本語訳や読みヒントを隠してガチチェック">
             ${ui.cardStrictMode ? '🎯 ヒント隠中' : '🎯 ガチ'}
           </button>
+          <button type="button" class="btn btn-sm" id="cardOpenListBtn" title="単語帳一覧を開く">📋 一覧</button>
           <button type="button" class="btn btn-sm" id="cardShuffleBtn">🔀</button>
         </div>
 
@@ -1328,6 +1575,7 @@
       rebuildCardDeck(false);
       render();
     });
+    document.getElementById('cardOpenListBtn')?.addEventListener('click', () => setView('list'));
     document.getElementById('cardShuffleBtn')?.addEventListener('click', () => {
       rebuildCardDeck(true);
       showToast('カードをシャッフルしました');
@@ -1339,7 +1587,7 @@
       render();
     });
     document.getElementById('flashcardEl')?.addEventListener('click', (e) => {
-      if (e.target.closest('[data-jump-term], mark.user-hl, .hl-manage-bar, .card-ai-box')) return;
+      if (e.target.closest('[data-jump-term], .inline-term-link, mark.user-hl, .hl-manage-bar, .card-ai-box')) return;
       const sel = window.getSelection();
       if (sel && !sel.isCollapsed) return;
       flipCardInPlace();
@@ -2534,6 +2782,209 @@
   }
 
   // =========================================================
+  // 単語帳一覧（絞り込み＋ホバー/タップで英語・直感解説＋ジャンプ）
+  // =========================================================
+  function getFilteredWordList() {
+    const data = getCourseData();
+    const state = window.IPAStorage.load();
+    const cTerms = (state.courses[ui.course] && state.courses[ui.course].terms) || {};
+    const f = ui.listFilter;
+    const qLower = (f.q || '').trim().toLowerCase();
+
+    return (data.terms || []).filter((t) => {
+      if (f.domain !== 'all' && t.domain !== f.domain) return false;
+      if (f.rank !== 'all' && t.rank !== f.rank) return false;
+      if (f.kind === 'basic' && isSummaryCard(t)) return false;
+      if (f.kind === 'summary' && !isSummaryCard(t)) return false;
+      const st = (cTerms[t.id] && cTerms[t.id].status) || 'unseen';
+      if (f.status === 'todo' && st === 'mastered') return false;
+      if (f.status !== 'all' && f.status !== 'todo' && st !== f.status) return false;
+
+      if (qLower) {
+        const acr = findAcronymForCard(t);
+        const sStudy = (window.SG_TERMS_S_STUDY && window.SG_TERMS_S_STUDY[t.id]) || null;
+        const hay = [
+          t.term, t.reading, t.meaning, t.tip, t.wish, t.means, t.mechanism, t.diff,
+          sStudy ? `${sStudy.wish || ''} ${sStudy.means || ''} ${sStudy.mechanism || ''} ${sStudy.diff || ''}` : '',
+          acr ? `${acr.abbr || ''} ${acr.full || ''} ${acr.easy || ''} ${acr.words || ''}` : ''
+        ].join(' ').toLowerCase();
+        if (!hay.includes(qLower)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderWordListResultsHtml() {
+    const data = getCourseData();
+    const total = (data.terms || []).length;
+    const state = window.IPAStorage.load();
+    const cTerms = (state.courses[ui.course] && state.courses[ui.course].terms) || {};
+    const items = getFilteredWordList();
+    const statusLabel = { unseen: '未学習', again: 'もう一度', fuzzy: 'あいまい', mastered: '覚えた' };
+    const statusClass = { unseen: 'badge-start', again: 'badge-danger', fuzzy: 'badge-close', mastered: 'badge-safe' };
+
+    const metaHtml = `
+      <span>表示中：<strong>${items.length}</strong> / ${total} 語（Macはカーソルで解説、iPad/iPhoneは <strong>ⓘ</strong> で解説・タップで単語帳へ）</span>
+      ${(ui.listFilter.q || ui.listFilter.domain !== 'all' || ui.listFilter.rank !== 'all' || ui.listFilter.status !== 'all' || ui.listFilter.kind !== 'all')
+        ? `<button type="button" class="btn btn-sm" id="wlResetBtn">リセット</button>`
+        : ''}
+    `;
+
+    if (items.length === 0) {
+      return {
+        metaHtml,
+        gridHtml: `<div class="empty-state">条件に一致する単語がありません。絞り込みを緩めてみてください。</div>`
+      };
+    }
+
+    const gridHtml = `
+      <div class="wl-grid">
+        ${items.map((t) => {
+          const st = (cTerms[t.id] && cTerms[t.id].status) || 'unseen';
+          const acr = findAcronymForCard(t);
+          const sStudy = (window.SG_TERMS_S_STUDY && window.SG_TERMS_S_STUDY[t.id]) || null;
+          const shortDesc = (acr && acr.easy)
+            ? acr.easy
+            : (sStudy && sStudy.means)
+              ? sStudy.means
+              : (t.means || t.meaning || '');
+          const rankBadge = t.rank ? `<span class="badge badge-${esc(String(t.rank).toLowerCase())}">${esc(t.rank)}</span>` : '';
+          const summaryBadge = isSummaryCard(t) ? `<span class="badge badge-b">まとめ</span>` : '';
+          return `
+            <div class="wl-item" data-wl-jump="${esc(t.id)}" data-term-preview="${esc(t.id)}"${acr ? ` data-term-abbr="${esc(acr.abbr)}"` : ''} role="button" tabindex="0">
+              <div class="wl-item-main">
+                <div class="wl-item-top">
+                  ${rankBadge}
+                  <span class="badge ${statusClass[st] || 'badge-start'}">${statusLabel[st] || '未学習'}</span>
+                  ${summaryBadge}
+                  <span class="wl-item-title">${esc(t.term)}</span>
+                </div>
+                ${acr && acr.full ? `<div class="wl-item-en">${esc(acr.full)}</div>` : ''}
+                <div class="wl-item-desc">${esc(shortDesc)}</div>
+              </div>
+              <button type="button" class="wl-peek-btn" data-wl-peek="${esc(t.id)}"${acr ? ` data-term-abbr="${esc(acr.abbr)}"` : ''} title="英語・直感解説を表示" aria-label="${esc(t.term)}の解説を表示">ⓘ</button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+    return { metaHtml, gridHtml };
+  }
+
+  function renderWordList() {
+    const course = getCourseMeta();
+    const termDomains = course.domains.filter((d) => d.id !== 'subject-b');
+    const hasRank = (getCourseData().terms || []).some((t) => !!t.rank);
+    const f = ui.listFilter;
+    const { metaHtml, gridHtml } = renderWordListResultsHtml();
+
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">📋 単語帳一覧</h2>
+          <button type="button" class="btn btn-sm btn-primary" id="wlGoCardsBtn">🃏 カード画面へ</button>
+        </div>
+
+        <div class="wl-filter-box">
+          <input type="search" id="wlSearchInput" class="wl-search-input" value="${esc(f.q)}" placeholder="用語・英語略称・意味で絞り込み（例：CDN, 署名, ランサム）" autocomplete="off" />
+          <div class="wl-filter-row">
+            <select class="input-select" id="wlDomainSel">
+              <option value="all">全分野</option>
+              ${termDomains.map((d) => `<option value="${esc(d.id)}" ${f.domain === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
+            </select>
+            ${hasRank ? `
+              <select class="input-select" id="wlRankSel">
+                <option value="all" ${f.rank === 'all' ? 'selected' : ''}>重要度：すべて</option>
+                <option value="S" ${f.rank === 'S' ? 'selected' : ''}>重要度 S（超頻出）</option>
+                <option value="A" ${f.rank === 'A' ? 'selected' : ''}>重要度 A（頻出）</option>
+                <option value="B" ${f.rank === 'B' ? 'selected' : ''}>重要度 B（押さえ）</option>
+              </select>
+            ` : ''}
+            <select class="input-select" id="wlStatusSel">
+              <option value="all" ${f.status === 'all' ? 'selected' : ''}>状態：すべて</option>
+              <option value="unseen" ${f.status === 'unseen' ? 'selected' : ''}>未学習のみ</option>
+              <option value="again" ${f.status === 'again' ? 'selected' : ''}>もう一度</option>
+              <option value="fuzzy" ${f.status === 'fuzzy' ? 'selected' : ''}>あいまい</option>
+              <option value="todo" ${f.status === 'todo' ? 'selected' : ''}>覚えた以外すべて</option>
+              <option value="mastered" ${f.status === 'mastered' ? 'selected' : ''}>覚えたのみ</option>
+            </select>
+            <select class="input-select" id="wlKindSel">
+              <option value="all" ${f.kind === 'all' ? 'selected' : ''}>種類：すべて</option>
+              <option value="basic" ${f.kind === 'basic' ? 'selected' : ''}>単独のみ</option>
+              <option value="summary" ${f.kind === 'summary' ? 'selected' : ''}>体系まとめのみ</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="wl-meta-row" id="wlMetaRow">${metaHtml}</div>
+        <div id="wlResultsWrap">${gridHtml}</div>
+      </section>
+    `;
+  }
+
+  function refreshWordListResults() {
+    const metaEl = document.getElementById('wlMetaRow');
+    const wrapEl = document.getElementById('wlResultsWrap');
+    if (!metaEl || !wrapEl) return;
+    const { metaHtml, gridHtml } = renderWordListResultsHtml();
+    metaEl.innerHTML = metaHtml;
+    wrapEl.innerHTML = gridHtml;
+    bindWordListResultItems();
+  }
+
+  function bindWordListResultItems() {
+    document.getElementById('wlResetBtn')?.addEventListener('click', () => {
+      ui.listFilter = { q: '', domain: 'all', rank: 'all', status: 'all', kind: 'all' };
+      render();
+    });
+    document.querySelectorAll('[data-wl-peek]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        showTermPreview(btn.dataset.wlPeek, btn, btn.dataset.termAbbr || '');
+      });
+    });
+    document.querySelectorAll('[data-wl-jump]').forEach((row) => {
+      row.addEventListener('click', (e) => {
+        if (e.target.closest('[data-wl-peek]')) return;
+        hideTermPreview(true);
+        jumpToTermCard(row.dataset.wlJump);
+      });
+      row.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          hideTermPreview(true);
+          jumpToTermCard(row.dataset.wlJump);
+        }
+      });
+    });
+  }
+
+  function bindWordListEvents() {
+    document.getElementById('wlGoCardsBtn')?.addEventListener('click', () => setView('cards'));
+    document.getElementById('wlSearchInput')?.addEventListener('input', (e) => {
+      ui.listFilter.q = e.target.value;
+      refreshWordListResults();
+    });
+    document.getElementById('wlDomainSel')?.addEventListener('change', (e) => {
+      ui.listFilter.domain = e.target.value;
+      refreshWordListResults();
+    });
+    document.getElementById('wlRankSel')?.addEventListener('change', (e) => {
+      ui.listFilter.rank = e.target.value;
+      refreshWordListResults();
+    });
+    document.getElementById('wlStatusSel')?.addEventListener('change', (e) => {
+      ui.listFilter.status = e.target.value;
+      refreshWordListResults();
+    });
+    document.getElementById('wlKindSel')?.addEventListener('change', (e) => {
+      ui.listFilter.kind = e.target.value;
+      refreshWordListResults();
+    });
+    bindWordListResultItems();
+  }
+
+  // =========================================================
   // ハイライト一覧（引いた蛍光ペンをまとめて確認＆単語帳へジャンプ）
   // =========================================================
   function renderHighlightsView() {
@@ -3380,6 +3831,69 @@
     document.getElementById('hlCancelBtn')?.addEventListener('click', () => {
       window.getSelection()?.removeAllRanges();
       hideHlToolbar();
+    });
+
+    // 用語プレビューポップオーバー（Macホバー＆1クリック移動／タブレット・スマホはタップ表示→ボタン移動）
+    const isFineHover = () => window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    const tpPop = document.getElementById('termPreviewPopover');
+    document.getElementById('tpCloseBtn')?.addEventListener('click', () => hideTermPreview(true));
+    document.getElementById('tpJumpBtn')?.addEventListener('click', () => {
+      if (!ui.previewTermId) return;
+      const targetId = ui.previewTermId;
+      hideTermPreview(true);
+      jumpToTermCard(targetId);
+    });
+    document.getElementById('tpDetailBtn')?.addEventListener('click', () => {
+      if (!ui.previewTermId) return;
+      const targetId = ui.previewTermId;
+      hideTermPreview(true);
+      openLookupWithTerm(targetId);
+    });
+    tpPop?.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      if (ui.previewHideTimer) {
+        clearTimeout(ui.previewHideTimer);
+        ui.previewHideTimer = null;
+      }
+    });
+    tpPop?.addEventListener('pointerleave', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      hideTermPreview(false);
+    });
+    document.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const target = e.target;
+      if (!target || !target.matches?.('.inline-term-link, .wl-item[data-term-preview]')) return;
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) return;
+      showTermPreview(target.dataset.termPreview, target, target.dataset.termAbbr || '');
+    }, true);
+    document.addEventListener('pointerleave', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const target = e.target;
+      if (!target || !target.matches?.('.inline-term-link, .wl-item[data-term-preview]')) return;
+      hideTermPreview(false);
+    }, true);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && ui.previewTermId) hideTermPreview(true);
+    });
+    document.addEventListener('click', (e) => {
+      const link = e.target.closest('.inline-term-link');
+      if (link) {
+        const sel = window.getSelection();
+        if (sel && !sel.isCollapsed) return; // マーカー選択中は邪魔しない
+        e.stopPropagation();
+        if (isFineHover()) {
+          hideTermPreview(true);
+          jumpToTermCard(link.dataset.termPreview);
+        } else {
+          showTermPreview(link.dataset.termPreview, link, link.dataset.termAbbr || '');
+        }
+        return;
+      }
+      if (ui.previewTermId && !e.target.closest('#termPreviewPopover, [data-wl-peek]')) {
+        hideTermPreview(true);
+      }
     });
     document.addEventListener('click', (e) => {
       // 1タップ削除チップ
