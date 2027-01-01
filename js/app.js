@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v58';
+  const APP_VERSION = 'v59';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -94,6 +94,7 @@
     hlColorFilter: 'all',
     // 単語帳一覧フィルタ
     listFilter: { q: '', domain: 'all', rank: 'all', status: 'all', kind: 'all' },
+    listHideAnswers: true, // true: 単語だけ表示してチェックカード化（ホバー / ⓘ で答え表示）
     // 用語プレビューポップオーバー状態
     previewTermId: null,
     previewHideTimer: null,
@@ -2823,8 +2824,12 @@
     const statusLabel = { unseen: '未学習', again: 'もう一度', fuzzy: 'あいまい', mastered: '覚えた' };
     const statusClass = { unseen: 'badge-start', again: 'badge-danger', fuzzy: 'badge-close', mastered: 'badge-safe' };
 
+    const hide = ui.listHideAnswers;
+    const modeHint = hide
+      ? 'チェック中（カーソル／ⓘ で答え表示）'
+      : '全表示中（クリック／タップで単語帳へ）';
     const metaHtml = `
-      <span>表示中：<strong>${items.length}</strong> / ${total} 語（Macはカーソルで解説、iPad/iPhoneは <strong>ⓘ</strong> で解説・タップで単語帳へ）</span>
+      <span>表示中：<strong>${items.length}</strong> / ${total} 語｜${modeHint}</span>
       ${(ui.listFilter.q || ui.listFilter.domain !== 'all' || ui.listFilter.rank !== 'all' || ui.listFilter.status !== 'all' || ui.listFilter.kind !== 'all')
         ? `<button type="button" class="btn btn-sm" id="wlResetBtn">リセット</button>`
         : ''}
@@ -2838,7 +2843,7 @@
     }
 
     const gridHtml = `
-      <div class="wl-grid">
+      <div class="wl-grid ${hide ? 'is-hidden' : ''}">
         ${items.map((t) => {
           const st = (cTerms[t.id] && cTerms[t.id].status) || 'unseen';
           const acr = findAcronymForCard(t);
@@ -2851,7 +2856,7 @@
           const rankBadge = t.rank ? `<span class="badge badge-${esc(String(t.rank).toLowerCase())}">${esc(t.rank)}</span>` : '';
           const summaryBadge = isSummaryCard(t) ? `<span class="badge badge-b">まとめ</span>` : '';
           return `
-            <div class="wl-item" data-wl-jump="${esc(t.id)}" data-term-preview="${esc(t.id)}"${acr ? ` data-term-abbr="${esc(acr.abbr)}"` : ''} role="button" tabindex="0">
+            <div class="wl-item ${hide ? 'is-hidden' : ''}" data-wl-jump="${esc(t.id)}" data-term-preview="${esc(t.id)}"${acr ? ` data-term-abbr="${esc(acr.abbr)}"` : ''} role="button" tabindex="0">
               <div class="wl-item-main">
                 <div class="wl-item-top">
                   ${rankBadge}
@@ -2859,8 +2864,7 @@
                   ${summaryBadge}
                   <span class="wl-item-title">${esc(t.term)}</span>
                 </div>
-                ${acr && acr.full ? `<div class="wl-item-en">${esc(acr.full)}</div>` : ''}
-                <div class="wl-item-desc">${esc(shortDesc)}</div>
+                ${hide ? '' : `${acr && acr.full ? `<div class="wl-item-en">${esc(acr.full)}</div>` : ''}<div class="wl-item-desc">${esc(shortDesc)}</div>`}
               </div>
               <button type="button" class="wl-peek-btn" data-wl-peek="${esc(t.id)}"${acr ? ` data-term-abbr="${esc(acr.abbr)}"` : ''} title="英語・直感解説を表示" aria-label="${esc(t.term)}の解説を表示">ⓘ</button>
             </div>
@@ -2882,7 +2886,12 @@
       <section class="panel">
         <div class="panel-header">
           <h2 class="panel-title">📋 単語帳一覧</h2>
-          <button type="button" class="btn btn-sm btn-primary" id="wlGoCardsBtn">🃏 カード画面へ</button>
+          <div class="wl-head-actions">
+            <button type="button" class="btn btn-sm ${ui.listHideAnswers ? '' : 'btn-warning'}" id="wlToggleAnswersBtn">
+              ${ui.listHideAnswers ? '👁 答えを全部表示' : '🙈 答えを隠す'}
+            </button>
+            <button type="button" class="btn btn-sm btn-primary" id="wlGoCardsBtn">🃏 カード画面へ</button>
+          </div>
         </div>
 
         <div class="wl-filter-box">
@@ -2960,6 +2969,13 @@
   }
 
   function bindWordListEvents() {
+    document.getElementById('wlToggleAnswersBtn')?.addEventListener('click', (e) => {
+      ui.listHideAnswers = !ui.listHideAnswers;
+      const btn = e.currentTarget;
+      btn.textContent = ui.listHideAnswers ? '👁 答えを全部表示' : '🙈 答えを隠す';
+      btn.classList.toggle('btn-warning', !ui.listHideAnswers);
+      refreshWordListResults();
+    });
     document.getElementById('wlGoCardsBtn')?.addEventListener('click', () => setView('cards'));
     document.getElementById('wlSearchInput')?.addEventListener('input', (e) => {
       ui.listFilter.q = e.target.value;

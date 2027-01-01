@@ -2046,6 +2046,23 @@ mark.user-hl .inline-term-link {
   gap: 10px;
 }
 
+.wl-grid.is-hidden {
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+}
+
+.wl-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wl-item.is-hidden {
+  align-items: center;
+  padding: 10px 11px;
+}
+
 .wl-item {
   display: flex;
   align-items: flex-start;
