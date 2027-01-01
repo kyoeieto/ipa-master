@@ -1856,6 +1856,23 @@ mark.user-hl.hl-blue {
   font-weight: 700;
 }
 
+.exam-pattern-note {
+  margin-top: 5px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(251, 191, 36, 0.08);
+  border-left: 2px solid rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+  font-size: 0.78rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.exam-pattern-note strong {
+  color: #fcd34d;
+  font-weight: 700;
+}
+
 .sync-dot.syncing {
   background: var(--warning);
 }

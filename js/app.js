@@ -1,6 +1,6 @@
 // IPA MASTER メインアプリケーション
 (() => {
-  const APP_VERSION = 'v54';
+  const APP_VERSION = 'v55';
 
   function buildAidevData() {
     const lectures = (window.AIDEV_LECTURES || []).sort((a, b) => a.lectureNo - b.lectureNo);
@@ -423,6 +423,7 @@
                 <div class="exam-pattern-label">${esc(p.label)}</div>
                 <div class="exam-pattern-q">${renderWithHighlights(p.q, card.id)}</div>
                 <div class="exam-pattern-a">→ ${renderWithHighlights(p.a, card.id)}</div>
+                ${p.note ? `<div class="exam-pattern-note">※ <strong>混同注意</strong>：${renderWithHighlights(p.note, card.id)}</div>` : ''}
               </div>
             `).join('')}
           </div>
